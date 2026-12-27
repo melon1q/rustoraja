@@ -6,6 +6,7 @@ mod chart;
 mod chart_dump;
 mod controller;
 mod data;
+mod database;
 mod effects;
 mod judge;
 mod judge_run;

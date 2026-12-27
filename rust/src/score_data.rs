@@ -117,6 +117,15 @@ impl ScoreData {
         }
     }
 
+    /// まだ記録のない譜面のスコア
+    pub(crate) fn unplayed(sha256: &str, mode: i32) -> Self {
+        Self {
+            sha256: sha256.into(),
+            mode,
+            ..Self::default()
+        }
+    }
+
     pub fn playmode(&self) -> Mode {
         self.playmode
     }
@@ -311,7 +320,7 @@ impl fmt::Display for ScoreData {
 }
 
 /// 達成したオプション
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SongTrophy {
     Easy,
     Groove,

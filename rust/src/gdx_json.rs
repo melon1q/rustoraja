@@ -166,7 +166,7 @@ pub fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, JsonError> {
 }
 
 /// 整形した JSON にする
-pub fn to_string<T: Serialize>(value: &T) -> String {
+pub fn to_string<T: Serialize + ?Sized>(value: &T) -> String {
     serde_json::to_string_pretty(value).expect("the ported types contain only JSON values")
 }
 

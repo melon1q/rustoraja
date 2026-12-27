@@ -73,6 +73,7 @@ public final class Golden {
         write(directory, "chart", ChartGolden::write);
         write(directory, "data", DataGolden::write);
         write(directory, "judge_run", JudgeRunGolden::write);
+        write(directory, "database", DatabaseGolden::write);
         write(directory, "scores", ScoresGolden::write);
         write(directory, "pattern", PatternGolden::write);
         write(directory, "tables", TablesGolden::write);
