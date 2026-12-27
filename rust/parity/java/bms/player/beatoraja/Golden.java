@@ -15,6 +15,8 @@ import bms.player.beatoraja.input.keyboard.TablesGolden;
 import bms.player.beatoraja.pattern.PatternGolden;
 import bms.player.beatoraja.play.AngolmoisGolden;
 import bms.player.beatoraja.play.JudgeGolden;
+import bms.player.beatoraja.play.JudgeRunGolden;
+import bms.player.beatoraja.play.ScoresGolden;
 import bms.player.beatoraja.play.KeyPressGolden;
 import bms.player.beatoraja.play.PlayGolden;
 import bms.player.beatoraja.play.RulesGolden;
@@ -70,6 +72,8 @@ public final class Golden {
         only = java.util.List.of(args).subList(1, args.length);
         write(directory, "chart", ChartGolden::write);
         write(directory, "data", DataGolden::write);
+        write(directory, "judge_run", JudgeRunGolden::write);
+        write(directory, "scores", ScoresGolden::write);
         write(directory, "pattern", PatternGolden::write);
         write(directory, "tables", TablesGolden::write);
         write(directory, "enums", Golden::enums);

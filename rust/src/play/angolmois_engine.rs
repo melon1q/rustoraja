@@ -78,6 +78,8 @@ pub struct Judgement<'a> {
     pub signed_ms: f64,
     pub frame_us: i64,
     pub vanish: bool,
+    /// Score including this judgement
+    pub score: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -596,6 +598,7 @@ impl AngolmoisEngine {
             signed_ms,
             frame_us: self.next_frame_us,
             vanish,
+            score: self.score,
         });
     }
 }

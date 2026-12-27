@@ -11,6 +11,7 @@ struct Calls(String);
 impl Listener for Calls {
     fn judge(&mut self, judgement: Judgement) {
         let Judgement {
+            score: _,
             object,
             grade,
             signed_ms,

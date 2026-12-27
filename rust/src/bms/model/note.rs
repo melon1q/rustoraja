@@ -118,6 +118,14 @@ impl Note {
         matches!(self.kind, NoteKind::Mine { .. })
     }
 
+    /// 地雷ノートなら、踏んだ時のダメージ
+    pub fn mine_damage(&self) -> Option<f64> {
+        match self.kind {
+            NoteKind::Mine { damage } => Some(damage),
+            _ => None,
+        }
+    }
+
     pub fn long_note(&self) -> Option<&LongNote> {
         match &self.kind {
             NoteKind::Long(long) => Some(long),

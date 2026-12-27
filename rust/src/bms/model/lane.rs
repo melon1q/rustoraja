@@ -52,6 +52,11 @@ impl Lane {
         self.notes.notes.iter().map(|&(note, _)| note)
     }
 
+    /// 時間順で `index` 番目のノート
+    pub fn note(&self, index: usize) -> Option<NoteId> {
+        self.notes.notes.get(index).map(|&(note, _)| note)
+    }
+
     pub fn hiddens(&self) -> impl ExactSizeIterator<Item = NoteId> {
         self.hiddens.notes.iter().map(|&(note, _)| note)
     }

@@ -40,6 +40,8 @@ pub mod replay_data;
 mod resolution;
 pub mod safe_files;
 mod score_data;
+pub mod score_data_property;
+mod timer_manager;
 mod uri;
 mod validatable;
 
@@ -59,4 +61,6 @@ pub use player_information::PlayerInformation;
 pub use replay_data::ReplayData;
 pub use resolution::Resolution;
 pub use score_data::{ScoreData, SongTrophy};
+pub use score_data_property::ScoreDataProperty;
+pub use timer_manager::TimerManager;
 pub use validatable::{Validatable, remove_invalid_elements};

@@ -330,6 +330,28 @@ impl GrooveGauge {
         }
     }
 
+    /// 閉店の判定の前に、GAUGE AUTO SHIFT の設定に合わせてゲージを切り替える。`failed` は閉店の条件を満たしたか。
+    /// 閉店するなら `true`
+    pub fn update_auto_shift(&mut self, config: &PlayerConfig, failed: bool) -> bool {
+        if self.rule == GaugeRule::Angolmois {
+            return failed;
+        }
+        match config.gauge_auto_shift {
+            PlayerConfig::GAUGEAUTOSHIFT_NONE => return failed,
+            PlayerConfig::GAUGEAUTOSHIFT_SURVIVAL_TO_GROOVE => {
+                if !self.is_course_gauge() && self.is_failed() {
+                    self.gauge_type = Self::NORMAL;
+                }
+            }
+            PlayerConfig::GAUGEAUTOSHIFT_BESTCLEAR => self.select_auto_shift_gauge(config, true),
+            PlayerConfig::GAUGEAUTOSHIFT_SELECT_TO_UNDER => {
+                self.select_auto_shift_gauge(config, false);
+            }
+            _ => {}
+        }
+        false
+    }
+
     fn select_highest(&mut self, order: &[usize], bottom: usize, limit: usize) {
         let selected = order.iter().find(|&&candidate| {
             (bottom..=limit).contains(&candidate) && self.is_auto_shift_candidate(candidate)

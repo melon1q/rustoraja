@@ -8,10 +8,12 @@ mod controller;
 mod data;
 mod effects;
 mod judge;
+mod judge_run;
 mod key_press;
 mod pattern;
 mod rules;
 mod sample_chart;
+mod scores;
 mod tables;
 
 use std::cell::Cell;
