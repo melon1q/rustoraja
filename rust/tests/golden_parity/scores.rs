@@ -150,15 +150,16 @@ fn scores() {
                     let selection = PrimaryScoringSelection::resolve(rule(), &model, &conditions);
                     return Some(name(&selection));
                 }
-                let mut replay = ReplayData::default();
-                replay.primary_scoring_rule_id = line.optional(0, |text: &str| text.to_string());
-                replay.requested_primary_scoring_rule_id =
-                    line.optional(1, |text: &str| text.to_string());
-                replay.primary_scoring_fallback_reason =
-                    line.optional(2, |text: &str| text.to_string());
-                replay.scoring_rule_version = line.arg(3);
-                replay.scoring_frame_us = line.arg(4);
-                replay.gauge = line.arg(9);
+                let text = |index| line.optional(index, |text: &str| text.to_string());
+                let replay = ReplayData {
+                    primary_scoring_rule_id: text(0),
+                    requested_primary_scoring_rule_id: text(1),
+                    primary_scoring_fallback_reason: text(2),
+                    scoring_rule_version: line.arg(3),
+                    scoring_frame_us: line.arg(4),
+                    gauge: line.arg(9),
+                    ..ReplayData::default()
+                };
                 let selection =
                     PrimaryScoringSelection::resolve_replay(&replay, &model, &conditions);
                 return Some(name(&selection));

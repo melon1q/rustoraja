@@ -230,9 +230,10 @@ fn logs(replay: &ReplayData) -> String {
 }
 
 fn replay_data(text: &str) -> ReplayData {
-    let mut replay = ReplayData::default();
-    replay.keylog = key_log(text).into_iter().map(Some).collect();
-    replay
+    ReplayData {
+        keylog: key_log(text).into_iter().map(Some).collect(),
+        ..ReplayData::default()
+    }
 }
 
 fn constraint(line: &Line, index: usize) -> Vec<CourseDataConstraint> {

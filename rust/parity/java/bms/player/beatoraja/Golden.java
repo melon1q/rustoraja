@@ -7,6 +7,7 @@ import java.util.Random;
 
 import bms.player.beatoraja.audio.AudioGolden;
 import bms.player.beatoraja.audio.EffectGolden;
+import bms.player.beatoraja.audio.PcmGolden;
 import bms.player.beatoraja.input.controller.ControllerGolden;
 import bms.player.beatoraja.input.mouse.MouseGolden;
 import bms.player.beatoraja.ir.IRDataGolden;
@@ -88,6 +89,7 @@ public final class Golden {
         write(directory, "enums", Golden::enums);
         write(directory, "audio", AudioGolden::write);
         write(directory, "effects", EffectGolden::write);
+        write(directory, "pcm", PcmGolden::write);
         write(directory, "controller", ControllerGolden::write);
         write(directory, "mouse", MouseGolden::write);
         write(directory, "ir", IRGolden::write);

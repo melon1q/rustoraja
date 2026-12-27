@@ -14,6 +14,7 @@ mod judge_run;
 mod key_press;
 mod lanes;
 mod pattern;
+mod pcm;
 mod play_input;
 mod rules;
 mod sample_chart;
