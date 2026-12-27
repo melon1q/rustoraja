@@ -21,6 +21,7 @@ mod time_line;
 pub mod bms_model_utils;
 
 pub use bms_decoder::BmsDecoder;
+pub(crate) use bms_decoder::to_hex;
 pub use bms_model::{BmsModel, JudgeRankType, JudgeType, TotalType};
 pub use bmson_decoder::BmsonDecoder;
 pub use chart_decoder::{ChartDecoder, decoder_for, parse_int36, parse_int62, to_base62};

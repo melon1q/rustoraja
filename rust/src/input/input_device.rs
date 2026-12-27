@@ -6,6 +6,8 @@ pub enum InputDeviceType {
     Midi,
 }
 
+crate::gdx_json::serde_by_name!(InputDeviceType);
+
 impl InputDeviceType {
     pub const ALL: [Self; 3] = [Self::Keyboard, Self::BmController, Self::Midi];
 

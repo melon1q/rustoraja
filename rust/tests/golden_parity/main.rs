@@ -8,6 +8,7 @@ mod controller;
 mod data;
 mod database;
 mod effects;
+mod ir_data;
 mod judge;
 mod judge_run;
 mod key_press;
@@ -15,6 +16,7 @@ mod pattern;
 mod rules;
 mod sample_chart;
 mod scores;
+mod select;
 mod song_database;
 mod song_files;
 mod tables;
@@ -30,9 +32,7 @@ use beatoraja::input::mouse::{
     Batch, MouseMotionQueue, MouseScratchGeometry, MouseScratchPosition, WindowGeometry,
     coordinates,
 };
-use beatoraja::ir::{
-    IrFavoriteUpdate, IrResponse, IrReview, IrReviewState, IrSubmissionResponse, SimpleIrResponse,
-};
+use beatoraja::ir::{IrError, IrFavoriteUpdate, IrReview, IrReviewState};
 use beatoraja::pattern::PatternModifyLog;
 use beatoraja::play::{NotePositionSmoother, NoteVisibility, PulsusNoteRules};
 use beatoraja::preview::PreviewClock;
@@ -510,35 +510,13 @@ fn ir() {
             );
             return result(review.map(|review| review.sha256().to_string()));
         }
-        let message = match line.args[0] {
-            "null" => None,
-            "\"\"" => Some(String::new()),
-            message => Some(message.to_string()),
-        };
-        let response: Box<dyn IrResponse<i32>> = match line.name {
-            "simple_ok" => Box::new(SimpleIrResponse::new(true, message, Some(5))),
-            "simple_failed" => Box::new(SimpleIrResponse::new(false, message, None)),
-            "submission" => Box::new(IrSubmissionResponse::unknown(message)),
-            "review_unsupported" => Box::new(IrReview::unsupported()),
-            "review_state_unsupported" => {
-                let response = IrReviewState::unsupported();
-                let message = response.message().map(str::to_string);
-                assert!(response.data().is_none());
-                Box::new(SimpleIrResponse::new(
-                    response.is_succeeded(),
-                    message,
-                    None,
-                ))
-            }
+        let error = match line.name {
+            "review_unsupported" => IrReview::unsupported(),
+            "review_state_unsupported" => IrReviewState::unsupported(),
             name => panic!("unknown line {name}"),
         };
-        Some(format!(
-            "{} {} {} {}",
-            b(response.is_succeeded()),
-            text(response.message()).replace(' ', "_"),
-            response.data().map_or("null".into(), i32::to_string),
-            b(response.is_outcome_unknown())
-        ))
+        assert!(matches!(error, IrError::Unsupported(_)));
+        Some(error.message().replace(' ', "_"))
     });
 }
 

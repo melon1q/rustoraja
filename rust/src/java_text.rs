@@ -153,6 +153,25 @@ pub(crate) fn utf16_prefix(text: &str, length: usize) -> &str {
     end.map_or(text, |(end, _)| &text[..end])
 }
 
+/// `String.CASE_INSENSITIVE_ORDER`
+pub(crate) fn compare_ignore_case(a: &str, b: &str) -> std::cmp::Ordering {
+    a.chars().map(fold_case).cmp(b.chars().map(fold_case))
+}
+
+/// `Character.toLowerCase(Character.toUpperCase(c))`
+fn fold_case(c: char) -> char {
+    fn single(mut mapped: impl Iterator<Item = char>, c: char) -> char {
+        let first = mapped.next().unwrap_or(c);
+        if mapped.next().is_none() { first } else { c }
+    }
+    let upper = single(c.to_uppercase(), c);
+    // 'İ' だけは単純な対応が別にある
+    if upper == 'İ' {
+        return 'i';
+    }
+    single(upper.to_lowercase(), upper)
+}
+
 /// `Character.isWhitespace`
 pub(crate) fn is_whitespace(c: char) -> bool {
     match c {

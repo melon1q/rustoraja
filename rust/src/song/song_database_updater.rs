@@ -985,9 +985,11 @@ fn recheck_resources(
     Ok(())
 }
 
+type RunWrite = dyn Fn(&Connection) -> rusqlite::Result<()>;
+
 /// 溜めておく書き込み1件。溜めた順に実行する。 / One queued write; run in the order queued.
 struct Write {
-    run: Box<dyn Fn(&Connection) -> rusqlite::Result<()>>,
+    run: Box<RunWrite>,
     /// 譜面と一緒に保存する楽曲情報
     information: Option<SongInformation>,
 }

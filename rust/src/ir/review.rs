@@ -1,6 +1,6 @@
 use std::{error::Error, fmt};
 
-use super::{IrFavoriteUpdate, SimpleIrResponse};
+use super::{IrError, IrFavoriteUpdate};
 
 const MAX_COMMENT_LENGTH: usize = 4096;
 
@@ -56,8 +56,8 @@ impl IrReview {
     }
 
     /// The answer of an IR that does not take reviews
-    pub fn unsupported<T>() -> SimpleIrResponse<T> {
-        SimpleIrResponse::new(false, Some("Review updates not supported".into()), None)
+    pub fn unsupported() -> IrError {
+        IrError::Unsupported("Review updates not supported".into())
     }
 
     /// In lower case
@@ -92,19 +92,16 @@ pub struct IrReviewState {
 
 impl IrReviewState {
     pub fn new(sha256: &str, ln_mode: i32, favorite: i32) -> Result<Self, InvalidReview> {
-        if !is_sha256(sha256) || !is_ln_mode(ln_mode) {
-            return Err(InvalidReview::Chart);
-        }
         Ok(Self {
-            sha256: sha256.to_ascii_lowercase(),
+            sha256: validate_chart(sha256, ln_mode)?,
             ln_mode,
             favorite: u8::try_from(favorite).map_err(|_| InvalidReview::FavoriteState)?,
         })
     }
 
     /// The answer of an IR that cannot look up reviews
-    pub fn unsupported() -> SimpleIrResponse<Self> {
-        SimpleIrResponse::new(false, Some("Review lookup not supported".into()), None)
+    pub fn unsupported() -> IrError {
+        IrError::Unsupported("Review lookup not supported".into())
     }
 
     /// In lower case
@@ -119,6 +116,15 @@ impl IrReviewState {
     /// The selected reactions, as [`IrFavoriteUpdate`] flags
     pub fn favorite(&self) -> i32 {
         self.favorite.into()
+    }
+}
+
+/// The hash in lower case, if a review of this chart can exist
+pub(super) fn validate_chart(sha256: &str, ln_mode: i32) -> Result<String, InvalidReview> {
+    if is_sha256(sha256) && is_ln_mode(ln_mode) {
+        Ok(sha256.to_ascii_lowercase())
+    } else {
+        Err(InvalidReview::Chart)
     }
 }
 
@@ -162,11 +168,16 @@ impl fmt::Display for InvalidReview {
 
 impl Error for InvalidReview {}
 
+impl From<InvalidReview> for IrError {
+    fn from(error: InvalidReview) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
 /// The validation part of `IRFavoriteTest.java`
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::IrResponse;
 
     fn hash() -> String {
         "aB".repeat(32)
@@ -207,6 +218,5 @@ mod tests {
             IrReviewState::new(&hash(), 0, 256),
             Err(InvalidReview::FavoriteState)
         );
-        assert!(!IrReviewState::unsupported().is_succeeded());
     }
 }

@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use super::SongUpdateTask;
 
+type Finished = dyn Fn(&SongUpdateTask, bool) + Send + Sync;
+
 /// 更新1件の実行。完了したら true。 / Runs one update; true when completed.
 type Updater = Box<dyn FnOnce(&SongUpdateTask) -> bool + Send>;
 
@@ -17,7 +19,7 @@ struct State {
 }
 
 struct Shared {
-    finished: Box<dyn Fn(&SongUpdateTask, bool) + Send + Sync>,
+    finished: Box<Finished>,
     state: Mutex<State>,
     idle: Condvar,
 }

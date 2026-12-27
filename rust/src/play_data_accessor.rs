@@ -1,5 +1,6 @@
 //! プレイデータアクセス
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -444,7 +445,7 @@ impl PlayDataAccessor {
     pub fn collect_score_data(
         &self,
         collect: impl FnMut(&SongData, Option<&ScoreData>),
-        songs: &[SongData],
+        songs: &[impl Borrow<SongData>],
         lnmode: i32,
     ) {
         self.scores.collect_score_data(collect, songs, lnmode);

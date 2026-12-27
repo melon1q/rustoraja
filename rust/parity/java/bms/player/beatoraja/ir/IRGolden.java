@@ -11,11 +11,6 @@ public final class IRGolden {
             try { new IRFavoriteUpdate(flag, true); } catch (IllegalArgumentException e) { valid = false; }
             g.line("favorite", flag, "=", valid);
         }
-        for (String message : new String[] {null, "", "failed"}) {
-            response(g, "simple_ok", message, new SimpleIRResponse<>(true, message, 5));
-            response(g, "simple_failed", message, new SimpleIRResponse<Integer>(false, message, null));
-            response(g, "submission", message, IRSubmissionResponse.unknown(message));
-        }
         reviews(g);
     }
 
@@ -48,12 +43,7 @@ public final class IRGolden {
                             } catch (IllegalArgumentException e) { result = e.getMessage(); }
                             g.line("review", sha256, level, comment, favorite, lnmode, "=", result);
                         }
-        response(g, "review_unsupported", "-", IRReview.UNSUPPORTED);
-        response(g, "review_state_unsupported", "-", IRReviewState.UNSUPPORTED);
-    }
-
-    private static void response(Golden g, String name, String message, IRResponse<?> response) {
-        g.line(name, message, "=", response.isSucceeded(), response.getMessage(), response.getData(),
-                IRSubmissionResponse.isOutcomeUnknown(response));
+        g.line("review_unsupported", "=", IRReview.UNSUPPORTED.getMessage());
+        g.line("review_state_unsupported", "=", IRReviewState.UNSUPPORTED.getMessage());
     }
 }

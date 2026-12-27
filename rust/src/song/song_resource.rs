@@ -48,6 +48,16 @@ fn materialized() -> MutexGuard<'static, Option<HashMap<String, PathBuf>>> {
     MATERIALIZED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn http_get(url: &Url) -> io::Result<impl Read + 'static> {
+    let response: Response<Body> = HTTP.get(url.as_str()).call().map_err(io::Error::other)?;
+    let status = response.status();
+    if status.is_client_error() || status.is_server_error() {
+        let message = format!("Server returned HTTP response code {status}: {url}");
+        return Err(io::Error::other(message));
+    }
+    Ok(response.into_body().into_reader())
+}
+
 /// Stable identity of the current content of a local file
 pub(super) fn file_cache_key(path: &Path) -> String {
     let absolute = java_path::absolute(path);
@@ -56,7 +66,7 @@ pub(super) fn file_cache_key(path: &Path) -> String {
     match stamp {
         Ok((size, modified)) => {
             let modified = modified.duration_since(std::time::UNIX_EPOCH);
-            let modified = modified.map_or_else(|before| before.duration(), |after| after);
+            let modified = modified.unwrap_or_else(|before| before.duration());
             format!("{absolute}:{size}:{}", modified.as_nanos())
         }
         Err(_) => absolute.to_string(),
@@ -172,16 +182,7 @@ impl SongResource {
         match self {
             Self::Local(path) => Ok(Box::new(File::open(path)?)),
             Self::Archive(resource) => resource.open_stream(),
-            Self::Remote(url) => {
-                let response: Response<Body> =
-                    HTTP.get(url.as_str()).call().map_err(io::Error::other)?;
-                let status = response.status();
-                if status.is_client_error() || status.is_server_error() {
-                    let message = format!("Server returned HTTP response code {status}: {url}");
-                    return Err(io::Error::other(message));
-                }
-                Ok(Box::new(response.into_body().into_reader()))
-            }
+            Self::Remote(url) => Ok(Box::new(http_get(url)?)),
         }
     }
 

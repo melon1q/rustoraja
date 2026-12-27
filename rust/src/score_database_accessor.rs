@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -258,13 +259,14 @@ impl ScoreDatabaseAccessor {
     pub fn collect_score_data(
         &self,
         mut collect: impl FnMut(&SongData, Option<&ScoreData>),
-        songs: &[SongData],
+        songs: &[impl Borrow<SongData>],
         mode: i32,
     ) {
         for (has_ln, mode) in [(true, mode), (false, 0)] {
             let songs = || {
                 songs
                     .iter()
+                    .map(Borrow::borrow)
                     .filter(move |song| song.has_undefined_long_note() == has_ln)
             };
             // 16 進以外は一致し得ない。SQL に入れずに「スコアなし」で返す。 / Cannot match; reported below as no score.

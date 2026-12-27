@@ -48,6 +48,8 @@ impl ChartParameters {
     }
 }
 
+crate::gdx_json::serde_by_name!(BmsPlayerRule);
+
 impl BmsPlayerRule {
     pub const ALL: [Self; 11] = [
         Self::Beatoraja5,

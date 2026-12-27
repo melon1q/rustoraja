@@ -1,7 +1,9 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 /// IR のログイン情報
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrAccount {
     /// プレイヤー ID
     pub id: Option<String>,
@@ -22,7 +24,8 @@ impl fmt::Debug for IrAccount {
 }
 
 /// IR 用プレイヤーデータ
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct IrPlayerData {
     /// プレイヤー ID
     pub id: Option<String>,
@@ -33,13 +36,15 @@ pub struct IrPlayerData {
 }
 
 /// IR が提供する beatoraja 更新情報
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct IrVersionInfo {
     /// 最新バージョン名。例: `beatoraja 0.8.9`
     pub version: Option<String>,
     /// UI に表示する更新メッセージ。空の場合は本体側で生成する
     pub message: Option<String>,
     /// ダウンロード URL
+    #[serde(rename = "downloadURL")]
     pub download_url: Option<String>,
 }
 

@@ -14,6 +14,8 @@ pub enum ClearType {
     Max,
 }
 
+crate::gdx_json::serde_by_name!(ClearType);
+
 impl ClearType {
     /// 宣言順。並びは [`ClearType::id`] と一致する
     pub const ALL: [Self; 11] = [
@@ -29,6 +31,23 @@ impl ClearType {
         Self::Perfect,
         Self::Max,
     ];
+
+    /// Java の enum 定数名
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NoPlay => "NoPlay",
+            Self::Failed => "Failed",
+            Self::AssistEasy => "AssistEasy",
+            Self::LightAssistEasy => "LightAssistEasy",
+            Self::Easy => "Easy",
+            Self::Normal => "Normal",
+            Self::Hard => "Hard",
+            Self::ExHard => "ExHard",
+            Self::FullCombo => "FullCombo",
+            Self::Perfect => "Perfect",
+            Self::Max => "Max",
+        }
+    }
 
     /// クリアタイプ ID
     pub const fn id(self) -> i32 {
