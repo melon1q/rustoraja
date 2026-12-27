@@ -11,10 +11,12 @@ import bms.player.beatoraja.input.controller.ControllerGolden;
 import bms.player.beatoraja.input.mouse.MouseGolden;
 import bms.player.beatoraja.ir.IRGolden;
 import bms.player.beatoraja.pattern.PatternModifyLog;
+import bms.player.beatoraja.input.keyboard.TablesGolden;
 import bms.player.beatoraja.play.AngolmoisGolden;
 import bms.player.beatoraja.play.JudgeGolden;
 import bms.player.beatoraja.play.KeyPressGolden;
 import bms.player.beatoraja.play.PlayGolden;
+import bms.player.beatoraja.play.RulesGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.skin.SkinGolden;
 import bms.player.beatoraja.song.SongGolden;
@@ -57,9 +59,17 @@ public final class Golden {
         }
     }
 
+    /** The files to write, or all of them if empty */
+    private static java.util.List<String> only;
+
     public static void main(String[] args) throws IOException {
         Path directory = Path.of(args[0]);
+        // Charts with warnings are intended
+        java.util.logging.Logger.getGlobal().setLevel(java.util.logging.Level.OFF);
+        only = java.util.List.of(args).subList(1, args.length);
         write(directory, "chart", ChartGolden::write);
+        write(directory, "data", DataGolden::write);
+        write(directory, "tables", TablesGolden::write);
         write(directory, "enums", Golden::enums);
         write(directory, "audio", AudioGolden::write);
         write(directory, "effects", EffectGolden::write);
@@ -70,12 +80,14 @@ public final class Golden {
         write(directory, "judge", JudgeGolden::write);
         write(directory, "angolmois", AngolmoisGolden::write);
         write(directory, "key_press", KeyPressGolden::write);
+        write(directory, "rules", RulesGolden::write);
         write(directory, "preview", PreviewGolden::write);
         write(directory, "skin", SkinGolden::write);
         write(directory, "song", SongGolden::write);
     }
 
     private static void write(Path directory, String name, java.util.function.Consumer<Golden> source) throws IOException {
+        if (!only.isEmpty() && !only.contains(name)) return;
         var golden = new Golden();
         source.accept(golden);
         Files.writeString(directory.resolve(name + ".txt"), golden.out);

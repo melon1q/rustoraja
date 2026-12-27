@@ -1,7 +1,8 @@
 use crate::Validatable;
 
 /// 譜面変更ログ
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PatternModifyLog {
     /// 対象の TimeLine の小節
     pub section: f64,

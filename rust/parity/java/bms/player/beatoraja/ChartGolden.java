@@ -176,7 +176,7 @@ public final class ChartGolden {
 
     private static final String DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-    private static byte[] bms(Random r, boolean pms) {
+    static byte[] bms(Random r, boolean pms) {
         var text = new StringBuilder();
         String eol = r.nextInt(3) == 0 ? "\n" : r.nextInt(8) == 0 ? "\r" : "\r\n";
         String[] ids = {"01", "02", "0A", "0a", "zz", "ZZ", "1b", "1B", "AA"};
@@ -280,7 +280,7 @@ public final class ChartGolden {
         return items.toString();
     }
 
-    private static byte[] bmson(Random r) {
+    static byte[] bmson(Random r) {
         var members = new java.util.ArrayList<String>();
         members.add("\"version\": \"1.0.0\"");
         var info = new java.util.ArrayList<String>();

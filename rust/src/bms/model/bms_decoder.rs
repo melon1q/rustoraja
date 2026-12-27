@@ -475,7 +475,7 @@ fn matches_reserve_word(line: &[u16], word: &str) -> bool {
         && line[1..]
             .iter()
             .zip(word.bytes())
-            .all(|(&c, word)| c == word.into() || c == u16::from(word) + 32)
+            .all(|(&c, word)| c == u16::from(word) || c == u16::from(word) + 32)
 }
 
 /// `BufferedReader.readLine`

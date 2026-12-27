@@ -142,6 +142,11 @@ impl Note {
         self.long_note().is_some_and(|long| long.end)
     }
 
+    /// 総ノート数に含まれるかどうか。`lntype` は種類が未指定のロングノートの種類
+    pub fn is_counted(&self, lntype: i32) -> bool {
+        self.is_normal() || self.is_counted_long_note(lntype)
+    }
+
     /// ロングノートを未指定の場合の種類 `lntype` で数えた時、このノートがノート数に含まれるかどうか
     pub(super) fn is_counted_long_note(&self, lntype: i32) -> bool {
         self.long_note().is_some_and(|long| {

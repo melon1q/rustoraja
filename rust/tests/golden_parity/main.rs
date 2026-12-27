@@ -5,9 +5,13 @@ mod angolmois;
 mod chart;
 mod chart_dump;
 mod controller;
+mod data;
 mod effects;
 mod judge;
 mod key_press;
+mod rules;
+mod sample_chart;
+mod tables;
 
 use std::cell::Cell;
 use std::fmt::{Debug, LowerHex};

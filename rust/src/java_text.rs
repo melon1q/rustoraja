@@ -137,6 +137,36 @@ fn to_java_notation(
     )
 }
 
+/// `String.length()`, in UTF-16 units
+pub(crate) fn utf16_len(text: &str) -> usize {
+    text.chars().map(char::len_utf16).sum()
+}
+
+/// `text.substring(0, min(length, text.length()))`, without a half surrogate pair at the end
+pub(crate) fn utf16_prefix(text: &str, length: usize) -> &str {
+    let mut rest = length;
+    let end = text.char_indices().find(|(_, c)| {
+        let fits = c.len_utf16() <= rest;
+        rest = rest.saturating_sub(c.len_utf16());
+        !fits
+    });
+    end.map_or(text, |(end, _)| &text[..end])
+}
+
+/// `Character.isWhitespace`
+pub(crate) fn is_whitespace(c: char) -> bool {
+    match c {
+        '\u{a0}' | '\u{2007}' | '\u{202f}' | '\u{85}' => false,
+        '\u{1c}'..='\u{1f}' => true,
+        _ => c.is_whitespace(),
+    }
+}
+
+/// `String.isBlank()`
+pub(crate) fn is_blank(text: &str) -> bool {
+    text.chars().all(is_whitespace)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

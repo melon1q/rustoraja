@@ -106,7 +106,7 @@ impl TimeLine {
         self.notes
             .iter()
             .flatten()
-            .filter(|&&id| notes[id].is_normal() || notes[id].is_counted_long_note(lntype))
+            .filter(|&&id| notes[id].is_counted(lntype))
             .count()
     }
 

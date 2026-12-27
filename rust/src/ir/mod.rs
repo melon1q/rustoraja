@@ -1,6 +1,7 @@
 //! Internet ranking (IR) value types.
 
 mod favorite_update;
+pub mod ir_connection_manager;
 mod response;
 mod review;
 mod values;

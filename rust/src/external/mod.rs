@@ -1,0 +1,6 @@
+//! 外部サービスとの連携
+
+pub mod discord_webhook;
+mod obs_control_command;
+
+pub use obs_control_command::ObsControlCommand;

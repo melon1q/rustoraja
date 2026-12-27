@@ -1,5 +1,6 @@
 /// ユーザーの楽曲評価情報
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct SongReview {
     /// 譜面のハッシュ値
     pub sha256: Option<String>,
@@ -7,7 +8,9 @@ pub struct SongReview {
     pub comment: Option<String>,
     favorite: i32,
     hidden: i32,
+    #[serde(rename = "levelreview")]
     level_review: f64,
+    #[serde(rename = "levelreviewText")]
     level_review_text: String,
 }
 
