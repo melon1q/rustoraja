@@ -15,6 +15,7 @@ mod pattern;
 mod rules;
 mod sample_chart;
 mod scores;
+mod song_files;
 mod tables;
 
 use std::cell::Cell;
@@ -125,7 +126,10 @@ fn replay(name: &str, golden: &str, mut replay: impl FnMut(&Line) -> Option<Stri
             }
         }
     }
-    let shown = failures[..failures.len().min(5)].join("\n");
+    let shown = failures[..failures
+        .len()
+        .min(std::env::var("SHOWN").map_or(5, |n| n.parse().unwrap()))]
+        .join("\n");
     assert!(
         failures.is_empty(),
         "{} of {compared} differ:\n{shown}",

@@ -22,6 +22,7 @@ import bms.player.beatoraja.play.PlayGolden;
 import bms.player.beatoraja.play.RulesGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.skin.SkinGolden;
+import bms.player.beatoraja.song.SongFilesGolden;
 import bms.player.beatoraja.song.SongGolden;
 
 /**
@@ -91,6 +92,7 @@ public final class Golden {
         write(directory, "preview", PreviewGolden::write);
         write(directory, "skin", SkinGolden::write);
         write(directory, "song", SongGolden::write);
+        write(directory, "song_files", SongFilesGolden::write);
     }
 
     private static void write(Path directory, String name, java.util.function.Consumer<Golden> source) throws IOException {

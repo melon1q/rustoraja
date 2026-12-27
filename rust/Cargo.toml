@@ -19,6 +19,9 @@ serde_json = "1"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 unicode-normalization = "0.1.26"
+rars = { version = "0.13.6", default-features = false }
+ureq = "3"
+url = "2"
 
 # The golden files hold several megabytes of calls
 [profile.dev]
