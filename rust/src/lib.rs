@@ -5,6 +5,7 @@
 
 pub mod audio;
 pub mod bms;
+pub mod download;
 pub mod external;
 pub mod gdx_json;
 pub mod input;

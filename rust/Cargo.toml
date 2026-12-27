@@ -37,3 +37,8 @@ tempfile = "3.27.0"
 [[test]]
 name = "ir_worker"
 harness = false
+
+# Starts itself as the downloader
+[[test]]
+name = "downloads"
+harness = false
