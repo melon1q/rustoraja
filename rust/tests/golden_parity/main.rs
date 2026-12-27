@@ -15,6 +15,7 @@ mod pattern;
 mod rules;
 mod sample_chart;
 mod scores;
+mod song_database;
 mod song_files;
 mod tables;
 

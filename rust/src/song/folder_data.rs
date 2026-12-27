@@ -3,10 +3,10 @@
 pub struct FolderData {
     /// フォルダ名称
     pub title: String,
-    pub subtitle: String,
-    pub command: String,
+    pub subtitle: Option<String>,
+    pub command: Option<String>,
     pub path: String,
-    pub banner: String,
+    pub banner: Option<String>,
     /// 親フォルダの CRC
     pub parent: String,
     /// 更新日時(秒)

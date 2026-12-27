@@ -33,7 +33,7 @@ const TABLES: [&str; 8] = [
     "score_store_migration",
 ];
 
-fn text_or_null(value: &Value) -> String {
+pub(crate) fn text_or_null(value: &Value) -> String {
     match value {
         Value::Null => "null".into(),
         Value::Integer(value) => value.to_string(),
