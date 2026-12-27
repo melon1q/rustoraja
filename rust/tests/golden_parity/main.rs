@@ -9,6 +9,7 @@ mod data;
 mod effects;
 mod judge;
 mod key_press;
+mod pattern;
 mod rules;
 mod sample_chart;
 mod tables;

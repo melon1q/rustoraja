@@ -26,7 +26,7 @@ mod course_data;
 mod ir_config;
 mod java_hash;
 mod java_math;
-mod java_random;
+pub mod java_random;
 mod java_text;
 mod json;
 mod main_state_type;

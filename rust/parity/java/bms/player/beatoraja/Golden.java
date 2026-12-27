@@ -12,6 +12,7 @@ import bms.player.beatoraja.input.mouse.MouseGolden;
 import bms.player.beatoraja.ir.IRGolden;
 import bms.player.beatoraja.pattern.PatternModifyLog;
 import bms.player.beatoraja.input.keyboard.TablesGolden;
+import bms.player.beatoraja.pattern.PatternGolden;
 import bms.player.beatoraja.play.AngolmoisGolden;
 import bms.player.beatoraja.play.JudgeGolden;
 import bms.player.beatoraja.play.KeyPressGolden;
@@ -69,6 +70,7 @@ public final class Golden {
         only = java.util.List.of(args).subList(1, args.length);
         write(directory, "chart", ChartGolden::write);
         write(directory, "data", DataGolden::write);
+        write(directory, "pattern", PatternGolden::write);
         write(directory, "tables", TablesGolden::write);
         write(directory, "enums", Golden::enums);
         write(directory, "audio", AudioGolden::write);
