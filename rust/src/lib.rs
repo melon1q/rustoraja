@@ -8,6 +8,7 @@ pub mod bms;
 pub mod download;
 pub mod external;
 pub mod gdx_json;
+pub mod graphics;
 pub mod input;
 pub mod ir;
 pub mod launcher;

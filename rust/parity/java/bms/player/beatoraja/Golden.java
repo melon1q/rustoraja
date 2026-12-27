@@ -25,6 +25,7 @@ import bms.player.beatoraja.play.PlayGolden;
 import bms.player.beatoraja.play.PlayInputGolden;
 import bms.player.beatoraja.play.RulesGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
+import bms.player.beatoraja.select.BarGolden;
 import bms.player.beatoraja.select.SelectGolden;
 import bms.player.beatoraja.skin.SkinGolden;
 import bms.player.beatoraja.song.SongFilesGolden;
@@ -80,6 +81,7 @@ public final class Golden {
         write(directory, "chart", ChartGolden::write);
         write(directory, "ir_data", IRDataGolden::write);
         write(directory, "select", SelectGolden::write);
+        write(directory, "bars", BarGolden::write);
         write(directory, "data", DataGolden::write);
         write(directory, "judge_run", JudgeRunGolden::write);
         write(directory, "database", DatabaseGolden::write);

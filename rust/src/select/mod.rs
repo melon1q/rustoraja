@@ -1,7 +1,10 @@
 //! 選曲
 
+pub mod bar;
+pub mod bar_manager;
 mod bar_sorter;
 mod difficulty_filter;
+pub mod ir_table_loader;
 mod mode_filter;
 pub mod primary_score_data_cache;
 mod random_course_data;

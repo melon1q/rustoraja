@@ -1,0 +1,103 @@
+use super::Color;
+
+/// RGBA8888 の画像。左上から並ぶ
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pixmap {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl Pixmap {
+    /// 透明な画像
+    pub fn new(width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            pixels: vec![0; width as usize * height as usize * 4],
+        }
+    }
+
+    /// 大きさが合わなければ `None`
+    pub fn from_rgba(width: u32, height: u32, pixels: Vec<u8>) -> Option<Self> {
+        (pixels.len() == width as usize * height as usize * 4).then_some(Self {
+            width,
+            height,
+            pixels,
+        })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+
+    pub fn pixel(&self, x: i32, y: i32) -> [u8; 4] {
+        self.offset(x, y).map_or([0; 4], |offset| {
+            [0, 1, 2, 3].map(|channel| self.pixels[offset + channel])
+        })
+    }
+
+    fn offset(&self, x: i32, y: i32) -> Option<usize> {
+        let (x, y) = (u32::try_from(x).ok()?, u32::try_from(y).ok()?);
+        (x < self.width && y < self.height)
+            .then(|| (y as usize * self.width as usize + x as usize) * 4)
+    }
+
+    /// 重ねずに置き換える。範囲外なら何もしない
+    pub fn set_pixel(&mut self, x: i32, y: i32, color: [u8; 4]) {
+        if let Some(offset) = self.offset(x, y) {
+            self.pixels[offset..offset + 4].copy_from_slice(&color);
+        }
+    }
+
+    pub fn fill(&mut self, color: Color) {
+        let color = color.to_rgba8();
+        self.pixels
+            .chunks_exact_mut(4)
+            .for_each(|pixel| pixel.copy_from_slice(&color));
+    }
+
+    /// 重ねずに置き換える
+    pub fn fill_rectangle(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        let color = color.to_rgba8();
+        let right = x.saturating_add(width).min(self.width as i32);
+        let bottom = y.saturating_add(height).min(self.height as i32);
+        for y in y.max(0)..bottom {
+            for x in x.max(0)..right {
+                self.set_pixel(x, y, color);
+            }
+        }
+    }
+
+    /// 両端を含む直線
+    pub fn draw_line(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, color: Color) {
+        let color = color.to_rgba8();
+        let (mut x, mut y) = (x1, y1);
+        let (dx, dy) = ((x2 - x1).abs(), -(y2 - y1).abs());
+        let (step_x, step_y) = ((x2 - x1).signum(), (y2 - y1).signum());
+        let mut error = dx + dy;
+        loop {
+            self.set_pixel(x, y, color);
+            if x == x2 && y == y2 {
+                break;
+            }
+            let doubled = error * 2;
+            if doubled >= dy {
+                error += dy;
+                x += step_x;
+            }
+            if doubled <= dx {
+                error += dx;
+                y += step_y;
+            }
+        }
+    }
+}

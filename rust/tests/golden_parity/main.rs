@@ -2,6 +2,7 @@
 //! every result. Lines are `name argument... = result...`, floats are raw bits.
 
 mod angolmois;
+mod bars;
 mod chart;
 mod chart_dump;
 mod controller;

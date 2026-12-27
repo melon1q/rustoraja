@@ -210,6 +210,16 @@ impl SongData {
         review
     }
 
+    /// 評価とお気に入り。まだ設定されていなければ `None`
+    pub fn review(&self) -> Option<&SongReview> {
+        self.song_review.as_ref()
+    }
+
+    /// お気に入りなどのフラグ (`FAVORITE_SONG` など)
+    pub fn favorite_flags(&self) -> i32 {
+        self.review().map_or(0, SongReview::favorite)
+    }
+
     pub fn set_song_review(&mut self, review: Option<SongReview>) {
         self.song_review = Some(review.unwrap_or_default());
         self.song_review();

@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use crate::java_path;
 
@@ -157,3 +159,17 @@ pub const ILLEGAL_SONGS: [&str; 110] = [
     "fd1a6796d45ab31a169e27077a8d40faad046e059d0410b33dfbbfb1e6c847dc",
     "ff708502fa6498ad38e759dc7271f6599e9f381030d6805b803c9096625a2e8e",
 ];
+
+static DETECTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// 登録しない譜面を、持っていたものとして記録する
+pub fn add_illegal_song(sha256: &str) {
+    let mut detected = DETECTED.lock().unwrap_or_else(PoisonError::into_inner);
+    detected.insert(sha256.into());
+}
+
+/// 見つかった、登録しない譜面
+pub fn illegal_songs() -> Vec<String> {
+    let detected = DETECTED.lock().unwrap_or_else(PoisonError::into_inner);
+    detected.iter().cloned().collect()
+}
