@@ -449,7 +449,8 @@ fn main() {
         let mode = arguments.get(1).map_or("", String::as_str);
         return run_downloader(mode, arguments.get(2).map(String::as_str));
     }
-    let scenarios: [(&str, fn(&Test)); 7] = [
+    type Scenario = (&'static str, fn(&Test));
+    let scenarios: [Scenario; 7] = [
         ("download_flow", download_flow),
         (
             "restarts_after_a_protocol_violation",

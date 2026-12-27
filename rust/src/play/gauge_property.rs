@@ -20,6 +20,8 @@ impl From<&BmsModel> for GaugeChart {
     }
 }
 
+crate::gdx_json::serde_by_name!(GaugeProperty);
+
 /// ゲージの仕様
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GaugeProperty {
@@ -38,6 +40,16 @@ impl GaugeProperty {
         Self::Keyboard,
         Self::Lr2,
     ];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::FiveKeys => "FIVEKEYS",
+            Self::SevenKeys => "SEVENKEYS",
+            Self::Pms => "PMS",
+            Self::Keyboard => "KEYBOARD",
+            Self::Lr2 => "LR2",
+        }
+    }
 
     /// ASSIST EASY, EASY, NORMAL, HARD, EXHARD, HAZARD, CLASS, EXCLASS, EXHARDCLASS の順
     pub const fn elements(self) -> &'static [GaugeElement; 9] {

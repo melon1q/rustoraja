@@ -19,7 +19,9 @@ import bms.player.beatoraja.play.JudgeGolden;
 import bms.player.beatoraja.play.JudgeRunGolden;
 import bms.player.beatoraja.play.ScoresGolden;
 import bms.player.beatoraja.play.KeyPressGolden;
+import bms.player.beatoraja.play.LaneGolden;
 import bms.player.beatoraja.play.PlayGolden;
+import bms.player.beatoraja.play.PlayInputGolden;
 import bms.player.beatoraja.play.RulesGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.select.SelectGolden;
@@ -90,6 +92,8 @@ public final class Golden {
         write(directory, "mouse", MouseGolden::write);
         write(directory, "ir", IRGolden::write);
         write(directory, "play", PlayGolden::write);
+        write(directory, "lanes", LaneGolden::write);
+        write(directory, "play_input", PlayInputGolden::write);
         write(directory, "judge", JudgeGolden::write);
         write(directory, "angolmois", AngolmoisGolden::write);
         write(directory, "key_press", KeyPressGolden::write);
