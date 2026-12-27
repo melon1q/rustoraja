@@ -1,6 +1,7 @@
 //! スキン
 
 mod float_formatter;
+pub mod property;
 pub mod skin_config;
 pub mod skin_property;
 pub mod skin_property_mapper;

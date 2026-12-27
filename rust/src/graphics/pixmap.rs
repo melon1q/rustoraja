@@ -8,6 +8,20 @@ pub struct Pixmap {
     pixels: Vec<u8>,
 }
 
+fn blend(source: [u8; 4], target: [u8; 4]) -> [u8; 4] {
+    let [source_alpha, target_alpha] = [source[3], target[3]].map(u32::from);
+    if source_alpha == 0 {
+        return target;
+    }
+    let target_alpha = target_alpha - target_alpha * source_alpha / 255;
+    let alpha = target_alpha + source_alpha;
+    let channel = |index: usize| {
+        let [source, target] = [source[index], target[index]].map(u32::from);
+        ((target * target_alpha + source * source_alpha) / alpha) as u8
+    };
+    [channel(0), channel(1), channel(2), alpha as u8]
+}
+
 impl Pixmap {
     /// 透明な画像
     pub fn new(width: u32, height: u32) -> Self {
@@ -60,9 +74,18 @@ impl Pixmap {
 
     pub fn fill(&mut self, color: Color) {
         let color = color.to_rgba8();
-        self.pixels
-            .chunks_exact_mut(4)
-            .for_each(|pixel| pixel.copy_from_slice(&color));
+        self.pixels.as_chunks_mut().0.fill(color);
+    }
+
+    /// 左上を `(x, y)` に置いて重ねる
+    pub fn draw(&mut self, image: &Self, x: i32, y: i32) {
+        for (source_y, target_y) in (0..image.height as i32).zip(y..) {
+            for (source_x, target_x) in (0..image.width as i32).zip(x..) {
+                let source = image.pixel(source_x, source_y);
+                let color = blend(source, self.pixel(target_x, target_y));
+                self.set_pixel(target_x, target_y, color);
+            }
+        }
     }
 
     /// 重ねずに置き換える

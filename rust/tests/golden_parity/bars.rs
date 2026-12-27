@@ -82,8 +82,10 @@ fn bar(text: &str) -> Arc<Bar> {
             SongBar::new(song).into()
         }
         10 => {
-            let mut folder = FolderData::default();
-            folder.title = title;
+            let folder = FolderData {
+                title,
+                ..Default::default()
+            };
             DirectoryBar::from(DirectoryKind::Folder {
                 folder: Some(folder),
                 crc: "0".into(),

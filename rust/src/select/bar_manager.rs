@@ -816,11 +816,8 @@ impl Load {
                 return;
             }
         }
-        let songs: Vec<_> = self.bars.iter().cloned().collect();
-        let songs: Vec<_> = songs
-            .into_iter()
-            .filter(|bar| bar.song().is_some_and(SongBar::exists_song))
-            .collect();
+        let exists = |bar: &&Arc<Bar>| bar.song().is_some_and(SongBar::exists_song);
+        let songs: Vec<_> = self.bars.iter().filter(exists).cloned().collect();
         for songs in songs.chunks(INFORMATION_BATCH) {
             if self.is_stopped() {
                 return;

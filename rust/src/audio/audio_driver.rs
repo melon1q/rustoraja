@@ -13,6 +13,12 @@ pub enum SoundFile {
     Resource(SongResource),
 }
 
+impl From<&std::path::Path> for SoundFile {
+    fn from(path: &std::path::Path) -> Self {
+        Self::Path(path.to_string_lossy().into_owned())
+    }
+}
+
 impl From<&str> for SoundFile {
     fn from(path: &str) -> Self {
         Self::Path(path.into())

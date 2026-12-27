@@ -4,6 +4,8 @@
 
 use std::io;
 
+use super::{DirectoryLookup, SongResource};
+
 use crate::video::video_format;
 
 /// Audio extensions tried, in order, for a #WAV definition.
@@ -56,6 +58,12 @@ fn split_extension(name: &str) -> (&str, Option<&str>) {
         }
         _ => (name, None),
     }
+}
+
+/// The file `name` next to a chart, falling back to a name that differs only in case or `\\`.
+pub fn resolve_file(directory: &SongResource, name: &str) -> io::Result<SongResource> {
+    let found = DirectoryLookup::new(directory.clone()).find(name)?;
+    directory.resolve(found.as_deref().unwrap_or(name))
 }
 
 /// Candidate names for a #WAV definition: the name itself, then the same base
