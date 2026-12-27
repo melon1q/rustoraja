@@ -59,6 +59,7 @@ public final class Golden {
 
     public static void main(String[] args) throws IOException {
         Path directory = Path.of(args[0]);
+        write(directory, "chart", ChartGolden::write);
         write(directory, "enums", Golden::enums);
         write(directory, "audio", AudioGolden::write);
         write(directory, "effects", EffectGolden::write);

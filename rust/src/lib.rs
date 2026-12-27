@@ -4,6 +4,7 @@
 //! ported files and how parity with the Java originals is checked.
 
 pub mod audio;
+pub mod bms;
 pub mod input;
 pub mod ir;
 pub mod pattern;
@@ -16,6 +17,9 @@ pub mod song;
 mod bms_player_mode;
 mod clear_type;
 mod java_math;
+mod java_random;
+mod java_text;
+mod json;
 mod player_data;
 mod player_information;
 mod resolution;
