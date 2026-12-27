@@ -1,6 +1,12 @@
 //! Replays the calls recorded from the original Java classes (`parity/generate.sh`) and compares
 //! every result. Lines are `name argument... = result...`, floats are raw bits.
 
+mod angolmois;
+mod controller;
+mod effects;
+mod judge;
+mod key_press;
+
 use std::cell::Cell;
 use std::fmt::{Debug, LowerHex};
 use std::str::FromStr;
@@ -12,14 +18,17 @@ use beatoraja::input::mouse::{
     Batch, MouseMotionQueue, MouseScratchGeometry, MouseScratchPosition, WindowGeometry,
     coordinates,
 };
-use beatoraja::ir::{IrFavoriteUpdate, IrResponse, IrSubmissionResponse, SimpleIrResponse};
+use beatoraja::ir::{
+    IrFavoriteUpdate, IrResponse, IrReview, IrReviewState, IrSubmissionResponse, SimpleIrResponse,
+};
 use beatoraja::pattern::PatternModifyLog;
 use beatoraja::play::{NotePositionSmoother, NoteVisibility, PulsusNoteRules};
 use beatoraja::preview::PreviewClock;
 use beatoraja::skin::FloatFormatter;
 use beatoraja::song::SongReview;
 use beatoraja::{
-    BmsPlayerMode, ClearType, PlayerInformation, Resolution, Validatable, remove_invalid_elements,
+    BmsPlayerMode, ClearType, PlayerData, PlayerInformation, Resolution, Validatable,
+    remove_invalid_elements,
 };
 
 struct Line<'a> {
@@ -42,11 +51,34 @@ impl Line<'_> {
     }
 
     fn f64(&self, index: usize) -> f64 {
-        f64::from_bits(u64::from_str_radix(self.args[index], 16).unwrap())
+        parse_f64(self.args[index])
     }
 
     fn f32s(&self, index: usize) -> Vec<f32> {
         list(self.args[index]).map(parse_f32).collect()
+    }
+
+    fn f64s(&self, index: usize) -> Vec<f64> {
+        list(self.args[index]).map(parse_f64).collect()
+    }
+
+    fn flags(&self, index: usize) -> Vec<bool> {
+        list(self.args[index]).map(|flag| flag == "1").collect()
+    }
+
+    fn list<T: FromStr<Err: Debug>>(&self, index: usize) -> Vec<T> {
+        list(self.args[index]).map(|v| v.parse().unwrap()).collect()
+    }
+
+    fn array<T: FromStr<Err: Debug> + Debug, const N: usize>(&self, index: usize) -> [T; N] {
+        self.list(index).try_into().unwrap()
+    }
+
+    /// `None` for the argument `null`
+    fn optional<T>(&self, index: usize, parse: impl Fn(&str) -> T) -> Option<T> {
+        Some(self.args[index])
+            .filter(|arg| *arg != "null")
+            .map(parse)
     }
 }
 
@@ -96,6 +128,10 @@ fn parse_f32(bits: &str) -> f32 {
     f32::from_bits(u32::from_str_radix(bits, 16).unwrap())
 }
 
+fn parse_f64(bits: &str) -> f64 {
+    f64::from_bits(u64::from_str_radix(bits, 16).unwrap())
+}
+
 fn list(text: &str) -> impl Iterator<Item = &str> {
     text.split(',').filter(|item| *item != "-")
 }
@@ -138,12 +174,36 @@ fn same_sample(java: f32, rust: f32) -> bool {
 }
 
 /// The recorded bits if `rust` is within the tolerance, otherwise the bits of `rust`.
-fn libm_bits64(java: &str, rust: f64) -> String {
-    let recorded = f64::from_bits(u64::from_str_radix(java, 16).unwrap());
-    if (recorded - rust).abs() <= LIBM_TOLERANCE {
+fn near_bits64(java: &str, rust: f64, tolerance: f64) -> String {
+    let recorded = parse_f64(java);
+    let tolerance = tolerance * recorded.abs().max(1.0);
+    if recorded.to_bits() == rust.to_bits() || (recorded - rust).abs() <= tolerance {
         java.into()
     } else {
         bits64(rust)
+    }
+}
+
+/// [`near_bits64`] for each value of a list
+fn near_bits64s(java: &str, rust: &[f64], tolerance: f64) -> String {
+    let java = list(java).chain(std::iter::repeat("0"));
+    join(java.zip(rust), |(java, &rust)| {
+        near_bits64(java, rust, tolerance)
+    })
+}
+
+/// Returns the recorded samples if they are the same apart from NaN bits.
+fn samples(java: &str, rust: &[f32]) -> String {
+    let java_samples: Vec<_> = list(java).map(parse_f32).collect();
+    let same = java_samples.len() == rust.len()
+        && java_samples
+            .iter()
+            .zip(rust)
+            .all(|(&j, &r)| same_sample(j, r));
+    if same {
+        java.into()
+    } else {
+        join(rust, |&v| bits32(v))
     }
 }
 
@@ -166,7 +226,7 @@ fn java_name(value: impl Debug) -> String {
 
 #[test]
 fn enums_and_values() {
-    replay("enums", include_str!("golden/enums.txt"), |line| {
+    replay("enums", include_str!("../golden/enums.txt"), |line| {
         Some(match line.name {
             "resolution" => {
                 let r = Resolution::ALL[line.arg::<usize>(0)];
@@ -193,6 +253,54 @@ fn enums_and_values() {
                 format!("{} {}", bits64(log.section), b(log.validate()))
             }
             "player_information" => PlayerInformation::default().sync_revision.to_string(),
+            "player_data" => {
+                let [
+                    date,
+                    playcount,
+                    clear,
+                    epg,
+                    lpg,
+                    egr,
+                    lgr,
+                    egd,
+                    lgd,
+                    ebd,
+                    lbd,
+                    epr,
+                    lpr,
+                    ems,
+                    lms,
+                    playtime,
+                    maxcombo,
+                ] = line.array(0);
+                let mut data = PlayerData {
+                    date,
+                    playcount,
+                    clear,
+                    epg,
+                    lpg,
+                    egr,
+                    lgr,
+                    egd,
+                    lgd,
+                    ebd,
+                    lbd,
+                    epr,
+                    lpr,
+                    ems,
+                    lms,
+                    playtime,
+                    maxcombo,
+                };
+                let counts = join(-1..7, |judge| {
+                    let (fast, slow) = (
+                        data.judge_count(judge, true),
+                        data.judge_count(judge, false),
+                    );
+                    format!("{},{fast},{slow}", data.total_judge_count(judge))
+                });
+                format!("{} {counts}", b(data.validate()))
+            }
             "remove_invalid" => {
                 let sections = line.args[0].trim_start_matches('[').split_terminator(';');
                 let kept = remove_invalid_elements(sections.map(|section| {
@@ -215,21 +323,7 @@ fn audio() {
     let mut eq = Equalizer::new(1);
     let mut channels = 1;
     let gains = |eq: &Equalizer| join(0..EqualizerSettings::BANDS, |i| bits64(eq.current_gain(i)));
-    // Returns the recorded samples if they are the same apart from NaN bits.
-    let samples = |java: &str, rust: &[f32]| {
-        let java_samples: Vec<_> = list(java).map(parse_f32).collect();
-        let same = java_samples.len() == rust.len()
-            && java_samples
-                .iter()
-                .zip(rust)
-                .all(|(&j, &r)| same_sample(j, r));
-        if same {
-            java.into()
-        } else {
-            join(rust, |&v| bits32(v))
-        }
-    };
-    replay("audio", include_str!("golden/audio.txt"), |line| {
+    replay("audio", include_str!("../golden/audio.txt"), |line| {
         Some(match line.name {
             "effect_type" => {
                 let value = EffectType::of(line.arg(0));
@@ -256,14 +350,14 @@ fn audio() {
                 limiter.process(&mut buf, line.arg(0), line.arg(1));
                 let (java, java_state) = line.expected.split_once(' ').unwrap();
                 let java_gain = java_state.split(' ').next().unwrap();
-                let gain = libm_bits64(java_gain, limiter.gain());
+                let gain = near_bits64(java_gain, limiter.gain(), LIBM_TOLERANCE);
                 format!("{} {gain} {}", samples(java, &buf), b(limiter.is_idle()))
             }
             "limiter_silence" => {
                 let frames = line.arg(0);
                 limiter.process(&mut vec![0.0; frames * channels], frames, line.arg(1));
                 let java_gain = line.expected.split(' ').next().unwrap();
-                let gain = libm_bits64(java_gain, limiter.gain());
+                let gain = near_bits64(java_gain, limiter.gain(), LIBM_TOLERANCE);
                 format!("{gain} {}", b(limiter.is_idle()))
             }
             "eq_new" => {
@@ -309,7 +403,7 @@ fn mouse() {
     let state = |p: &MouseScratchPosition| {
         format!("{},{},{},{}", p.dx(), p.dy(), p.delivered(), p.recenter())
     };
-    replay("mouse", include_str!("golden/mouse.txt"), |line| {
+    replay("mouse", include_str!("../golden/mouse.txt"), |line| {
         Some(match line.name {
             "skin_xy" => {
                 let (value, skin, window) = (line.arg(0), line.arg(1), line.arg(2));
@@ -373,9 +467,33 @@ fn mouse() {
 
 #[test]
 fn ir() {
-    replay("ir", include_str!("golden/ir.txt"), |line| {
+    replay("ir", include_str!("../golden/ir.txt"), |line| {
         if line.name == "favorite" {
             return Some(b(IrFavoriteUpdate::new(line.arg(0), true).is_ok()).to_string());
+        }
+        let result = |result: Result<String, beatoraja::ir::InvalidReview>| {
+            Some(result.unwrap_or_else(|error| error.to_string().replace(' ', "_")))
+        };
+        if line.name == "review_state" {
+            return result(
+                IrReviewState::new(line.args[0].trim_matches('"'), line.arg(1), line.arg(2)).map(
+                    |s| {
+                        let (sha256, mode) = (s.sha256(), s.ln_mode());
+                        format!("{sha256}:{mode}:{}", s.favorite())
+                    },
+                ),
+            );
+        }
+        if line.name == "review" {
+            let review = IrReview::new(
+                line.args[0].trim_matches('"'),
+                line.optional(1, parse_f64),
+                line.optional(2, |length| "c".repeat(length.parse().unwrap())),
+                line.flag(3)
+                    .then(|| IrFavoriteUpdate::new(4, true).unwrap()),
+                line.optional(4, |mode| mode.parse().unwrap()),
+            );
+            return result(review.map(|review| review.sha256().to_string()));
         }
         let message = match line.args[0] {
             "null" => None,
@@ -386,12 +504,23 @@ fn ir() {
             "simple_ok" => Box::new(SimpleIrResponse::new(true, message, Some(5))),
             "simple_failed" => Box::new(SimpleIrResponse::new(false, message, None)),
             "submission" => Box::new(IrSubmissionResponse::unknown(message)),
+            "review_unsupported" => Box::new(IrReview::unsupported()),
+            "review_state_unsupported" => {
+                let response = IrReviewState::unsupported();
+                let message = response.message().map(str::to_string);
+                assert!(response.data().is_none());
+                Box::new(SimpleIrResponse::new(
+                    response.is_succeeded(),
+                    message,
+                    None,
+                ))
+            }
             name => panic!("unknown line {name}"),
         };
         Some(format!(
             "{} {} {} {}",
             b(response.is_succeeded()),
-            text(response.message()),
+            text(response.message()).replace(' ', "_"),
             response.data().map_or("null".into(), i32::to_string),
             b(response.is_outcome_unknown())
         ))
@@ -401,7 +530,7 @@ fn ir() {
 #[test]
 fn play() {
     let mut smoother = NotePositionSmoother::default();
-    replay("play", include_str!("golden/play.txt"), |line| {
+    replay("play", include_str!("../golden/play.txt"), |line| {
         Some(match line.name {
             "visibility" => {
                 let v = NoteVisibility::of(line.arg(0));
@@ -441,7 +570,7 @@ fn preview() {
     let time = Cell::new(0);
     let new_clock = || PreviewClock::new(|| time.get());
     let mut clock = new_clock();
-    replay("preview", include_str!("golden/preview.txt"), |line| {
+    replay("preview", include_str!("../golden/preview.txt"), |line| {
         match line.name {
             "clock_new" => {
                 clock = new_clock();
@@ -464,7 +593,7 @@ fn preview() {
 fn skin() {
     let mut formatter = FloatFormatter::new(0, 0, false, 0);
     let digits = |digits: &[i32]| join(digits, i32::to_string);
-    replay("skin", include_str!("golden/skin.txt"), |line| {
+    replay("skin", include_str!("../golden/skin.txt"), |line| {
         Some(match line.name {
             "formatter_new" => {
                 formatter =
@@ -489,7 +618,7 @@ fn skin() {
 #[test]
 fn song() {
     let mut review = SongReview::default();
-    replay("song", include_str!("golden/song.txt"), |line| {
+    replay("song", include_str!("../golden/song.txt"), |line| {
         let level = |review: &SongReview| {
             let text = text(Some(review.level_review_text())).to_string();
             format!("{} {text}", bits64(review.level_review()))

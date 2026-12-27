@@ -1,3 +1,5 @@
+use crate::java_math::round_half_up;
+
 const STABLE_INTERVALS: usize = 8;
 const MAX_INTERVAL_ERROR: f64 = 0.15;
 const MAX_AVERAGE_ERROR: f64 = 0.03;
@@ -142,16 +144,6 @@ impl NotePositionSmoother {
     }
 }
 
-/// `Math.round`: ties go towards positive infinity, unlike [`f64::round`].
-fn round_half_up(value: f64) -> i64 {
-    let floor = value.floor();
-    (if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    }) as i64
-}
-
 /// Port of `NotePositionSmootherTest.java`, without its `Config` part.
 #[cfg(test)]
 mod tests {
@@ -161,20 +153,6 @@ mod tests {
 
     fn jittered_delta(i: i32) -> i64 {
         if i % 2 == 0 { 15_000 } else { 18_333 }
-    }
-
-    #[test]
-    fn rounds_like_java() {
-        for (value, expected) in [
-            (0.5, 1),
-            (-0.5, 0),
-            (-1.5, -1),
-            (2.5, 3),
-            (0.499_999_999_999_999_94, 0),
-            (-1e-20, 0),
-        ] {
-            assert_eq!(round_half_up(value), expected, "{value}");
-        }
     }
 
     #[test]

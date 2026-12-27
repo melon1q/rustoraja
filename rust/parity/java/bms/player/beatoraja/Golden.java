@@ -6,9 +6,14 @@ import java.nio.file.Path;
 import java.util.Random;
 
 import bms.player.beatoraja.audio.AudioGolden;
+import bms.player.beatoraja.audio.EffectGolden;
+import bms.player.beatoraja.input.controller.ControllerGolden;
 import bms.player.beatoraja.input.mouse.MouseGolden;
 import bms.player.beatoraja.ir.IRGolden;
 import bms.player.beatoraja.pattern.PatternModifyLog;
+import bms.player.beatoraja.play.AngolmoisGolden;
+import bms.player.beatoraja.play.JudgeGolden;
+import bms.player.beatoraja.play.KeyPressGolden;
 import bms.player.beatoraja.play.PlayGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.skin.SkinGolden;
@@ -38,6 +43,9 @@ public final class Golden {
         else if (value instanceof String s) out.append(s.isEmpty() ? "\"\"" : s.replace(' ', '_'));
         else if (value instanceof int[] a) join(a.length, i -> a[i]);
         else if (value instanceof float[] a) join(a.length, i -> a[i]);
+        else if (value instanceof long[] a) join(a.length, i -> a[i]);
+        else if (value instanceof double[] a) join(a.length, i -> a[i]);
+        else if (value instanceof boolean[] a) join(a.length, i -> a[i]);
         else out.append(value);
     }
 
@@ -53,9 +61,14 @@ public final class Golden {
         Path directory = Path.of(args[0]);
         write(directory, "enums", Golden::enums);
         write(directory, "audio", AudioGolden::write);
+        write(directory, "effects", EffectGolden::write);
+        write(directory, "controller", ControllerGolden::write);
         write(directory, "mouse", MouseGolden::write);
         write(directory, "ir", IRGolden::write);
         write(directory, "play", PlayGolden::write);
+        write(directory, "judge", JudgeGolden::write);
+        write(directory, "angolmois", AngolmoisGolden::write);
+        write(directory, "key_press", KeyPressGolden::write);
         write(directory, "preview", PreviewGolden::write);
         write(directory, "skin", SkinGolden::write);
         write(directory, "song", SongGolden::write);
@@ -95,6 +108,31 @@ public final class Golden {
             var list = new java.util.ArrayList<>(java.util.Arrays.asList(logs));
             g.line("remove_invalid", sections, "=", sections(java.util.Arrays.asList(Validatable.removeInvalidElements(logs))),
                     sections(Validatable.removeInvalidElements(list)));
+        }
+        playerData(g);
+    }
+
+    /** The counters in declaration order, all valid except the one that is changed. */
+    private static void playerData(Golden g) {
+        for (int changed = -1; changed < 17; changed++) {
+            for (long value : changed < 0 ? new long[] {0} : new long[] {-1, 0, 1, Long.MIN_VALUE, Long.MAX_VALUE}) {
+                long[] v = new long[17];
+                for (int i = 0; i < v.length; i++) v[i] = i == changed ? value : 100 + g.random.nextInt(1000);
+                if (changed != 1 && changed != 2) v[1] = v[2] + g.random.nextInt(3);
+                var data = new PlayerData();
+                data.setDate(v[0]); data.setPlaycount(v[1]); data.setClear(v[2]);
+                data.setEpg(v[3]); data.setLpg(v[4]); data.setEgr(v[5]); data.setLgr(v[6]);
+                data.setEgd(v[7]); data.setLgd(v[8]); data.setEbd(v[9]); data.setLbd(v[10]);
+                data.setEpr(v[11]); data.setLpr(v[12]); data.setEms(v[13]); data.setLms(v[14]);
+                data.setPlaytime(v[15]); data.setMaxcombo(v[16]);
+                long[] counts = new long[24];
+                for (int judge = -1; judge < 7; judge++) {
+                    counts[(judge + 1) * 3] = data.getJudgeCount(judge);
+                    counts[(judge + 1) * 3 + 1] = data.getJudgeCount(judge, true);
+                    counts[(judge + 1) * 3 + 2] = data.getJudgeCount(judge, false);
+                }
+                g.line("player_data", v, "=", data.validate(), counts);
+            }
         }
     }
 
