@@ -1,7 +1,6 @@
 use std::fs;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use beatoraja::audio::{AudioBus, AudioDriver, KeySound, SoundFile};
 use beatoraja::bms::model::BmsModel;
@@ -18,6 +17,8 @@ use beatoraja::{
     BmsResource, Config, MainStateType, PlayDataAccessor, PlayerConfig, PlayerResource,
     RivalDataAccessor, TimerManager,
 };
+
+pub use crate::tracked_audio::wait;
 
 /// Records what was played.
 #[derive(Default)]
@@ -162,13 +163,5 @@ impl World {
                 Request::ChangeState(state) => Some(state),
                 _ => None,
             })
-    }
-}
-
-pub fn wait(description: &str, mut condition: impl FnMut() -> bool) {
-    let start = Instant::now();
-    while !condition() {
-        assert!(start.elapsed() < Duration::from_secs(20), "{description}");
-        std::thread::sleep(Duration::from_millis(2));
     }
 }

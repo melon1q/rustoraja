@@ -1,9 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use beatoraja::config::{Config, SongPreview};
+use beatoraja::config::{Config, PreviewSetting, SongPreview};
 use beatoraja::external::{desktop_actions, score_data_importer};
 use beatoraja::select::ChartReplicationMode;
+use beatoraja::select::brewer_cache::BrewerCache;
 use beatoraja::tool::Tool;
 use beatoraja::tool::external_tool_manager::{self, Purpose};
 use beatoraja::tool::tool_registry::{self, Entry};
@@ -11,7 +12,7 @@ use beatoraja::{ScoreDatabaseAccessor, main_loader};
 
 use super::connect::open;
 use super::job::{Job, finished};
-use super::ui::{NOTE, Ui};
+use super::ui::{NOTE, Ui, WARNING};
 use super::{Dialog, Launcher};
 
 #[derive(Default)]
@@ -21,9 +22,63 @@ pub struct ToolsPage {
     job: Option<Job<io::Result<()>>>,
 }
 
-fn is_usable(entry: &Entry) -> bool {
+const INCOMPATIBLE: &str = "Unsupported protocol, capability or lifecycle";
+
+fn is_usable(entry: &Entry, purpose: Purpose) -> bool {
     let tool = entry.tool.as_ref();
-    tool.is_ok_and(|tool| external_tool_manager::is_compatible(tool, Purpose::Download))
+    tool.is_ok_and(|tool| external_tool_manager::is_compatible(tool, purpose))
+}
+
+/// Selects a tool. The configured one stays visible when it is missing or cannot be used.
+fn select_tool(
+    ui: &mut Ui<'_, '_>,
+    label: &str,
+    entries: &[Entry],
+    id: &str,
+    purpose: Purpose,
+) -> Option<String> {
+    let mut choices = vec![(String::new(), "-".to_owned())];
+    for entry in entries.iter().filter(|entry| is_usable(entry, purpose)) {
+        if let Ok(tool) = &entry.tool {
+            let (name, version, id) = (&tool.name, &tool.version, &entry.id);
+            choices.push((id.clone(), format!("{name} {version} ({id})")));
+        }
+    }
+    if !choices.iter().any(|(other, _)| other == id) {
+        let is_found = entries.iter().any(|entry| entry.id == id);
+        let suffix = if is_found { "" } else { " (Not found)" };
+        choices.push((id.to_owned(), format!("{id}{suffix}")));
+    }
+    let current = choices.iter().position(|(other, _)| other == id);
+    let names: Vec<_> = choices.iter().map(|(_, name)| name).collect();
+    let picked = ui.select(label, current, &names)?;
+    Some(choices.swap_remove(picked).0)
+}
+
+fn status(entries: &[Entry], id: &str, purpose: Purpose, is_enabled: bool) -> String {
+    let entry = entries.iter().find(|entry| entry.id == id);
+    match entry {
+        _ if id.is_empty() => "Disabled".into(),
+        None => "Not found".into(),
+        Some(Entry {
+            tool: Err(error), ..
+        }) => format!("{id} · {error}"),
+        Some(entry @ Entry { tool: Ok(tool), .. }) => {
+            let state = match (is_usable(entry, purpose), is_enabled) {
+                (false, _) => INCOMPATIBLE,
+                (true, true) => "Enabled",
+                (true, false) => "Disabled",
+            };
+            let (registration, name, version) = (tool.registration(), &tool.name, &tool.version);
+            format!("{registration} · {name} {version} · {state}")
+        }
+    }
+}
+
+fn usable_tool(entries: &[Entry], id: &str, purpose: Purpose) -> Option<Tool> {
+    let mut entries = entries.iter();
+    let entry = entries.find(|entry| entry.id == id && is_usable(entry, purpose))?;
+    entry.tool.clone().ok()
 }
 
 impl ToolsPage {
@@ -39,9 +94,7 @@ impl ToolsPage {
                             if [Purpose::Download, Purpose::Preview]
                                 .iter()
                                 .any(|&it| external_tool_manager::is_compatible(tool, it)) => {}
-                        Ok(_) => problems.push(format!(
-                            "{id} · Unsupported protocol, capability or lifecycle"
-                        )),
+                        Ok(_) => problems.push(format!("{id} · {INCOMPATIBLE}")),
                     }
                 }
             }
@@ -62,15 +115,25 @@ impl ToolsPage {
     }
 
     fn run(&mut self, tool: Tool, action: impl FnOnce(&Tool) -> io::Result<()> + Send + 'static) {
-        self.report = "Checking…".into();
-        self.job = Some(Job::start(move || {
+        self.start(move || {
             let entries = tool_registry::discover(Path::new(""))?;
             if !entries.iter().any(|entry| entry.tool.as_ref() == Ok(&tool)) {
                 let error = "Registration changed. Rescan before launching.";
                 return Err(io::Error::other(error));
             }
             action(&tool)
-        }));
+        });
+    }
+
+    fn start(&mut self, action: impl FnOnce() -> io::Result<()> + Send + 'static) {
+        self.report = "Checking…".into();
+        self.job = Some(Job::start(action));
+    }
+
+    /// Deletes the previews that the tool has generated.
+    pub fn clear_previews(&mut self, id: &str) {
+        let directory = Path::new("cache").join(id);
+        self.start(move || BrewerCache::clear(&directory));
     }
 }
 
@@ -150,53 +213,15 @@ impl Launcher {
         );
 
         ui.heading("Song downloader");
+        let purpose = Purpose::Download;
         let entries = page.entries.as_deref().unwrap_or_default();
-        let id = self.config.downloader().to_owned();
-        let mut choices = vec![(String::new(), "-".to_owned())];
-        for entry in entries.iter().filter(|entry| is_usable(entry)) {
-            if let Ok(tool) = &entry.tool {
-                let (name, version, id) = (&tool.name, &tool.version, &entry.id);
-                choices.push((id.clone(), format!("{name} {version} ({id})")));
-            }
+        let id = self.config.downloader();
+        if let Some(id) = select_tool(ui, "Song downloader", entries, id, purpose) {
+            self.config.set_downloader(&id);
         }
-        // The configured tool stays visible when it is missing or cannot be used.
-        if !choices.iter().any(|(other, _)| *other == id) {
-            let is_found = entries.iter().any(|entry| entry.id == id);
-            let suffix = if is_found { "" } else { " (Not found)" };
-            choices.push((id.clone(), format!("{id}{suffix}")));
-        }
-        let current = choices.iter().position(|(other, _)| *other == id);
-        let names: Vec<_> = choices.iter().map(|(_, name)| name).collect();
-        if let Some(index) = ui.select("Song downloader", current, &names) {
-            self.config.set_downloader(&choices[index].0);
-        }
-        let entry = entries
-            .iter()
-            .find(|entry| entry.id == self.config.downloader());
-        let status = match entry {
-            _ if self.config.downloader().is_empty() => "Disabled".into(),
-            None => "Not found".into(),
-            Some(Entry {
-                id,
-                tool: Err(error),
-            }) => format!("{id} · {error}"),
-            Some(entry @ Entry { tool: Ok(tool), .. }) => {
-                let state = if is_usable(entry) {
-                    "Enabled"
-                } else {
-                    "Unsupported protocol, capability or lifecycle"
-                };
-                format!(
-                    "{} · {} {} · {state}",
-                    tool.registration(),
-                    tool.name,
-                    tool.version
-                )
-            }
-        };
-        ui.show("Status", &status);
-        let tool = entry.filter(|entry| is_usable(entry));
-        let tool = tool.and_then(|entry| entry.tool.clone().ok());
+        let id = self.config.downloader();
+        ui.show("Status", &status(entries, id, purpose, true));
+        let tool = usable_tool(entries, id, purpose);
         let is_ready = tool.is_some() && page.job.is_none();
         let has_gui = is_ready && tool.as_ref().is_some_and(|tool| tool.gui.is_some());
         let clicked = ui.buttons(&[("Open settings", has_gui), ("Test connection", is_ready)]);
@@ -204,11 +229,77 @@ impl Launcher {
             let roots = self.config.bmsroot.clone();
             page.run(tool, move |tool| match button {
                 0 => external_tool_manager::launch_gui(tool).map(drop),
-                _ => external_tool_manager::check(tool, Purpose::Download, &roots, ""),
+                _ => external_tool_manager::check(tool, purpose, &roots, ""),
             });
         }
-        if !page.report.is_empty() {
-            ui.note(&page.report, NOTE);
+
+        self.preview_tool(ui);
+        if !self.tools.report.is_empty() {
+            ui.note(&self.tools.report, NOTE);
+        }
+    }
+
+    fn preview_tool(&mut self, ui: &mut Ui<'_, '_>) {
+        let page = &mut self.tools;
+        let config = &mut self.config;
+        let purpose = Purpose::Preview;
+        ui.heading("Preview generation");
+        ui.note(
+            "AUTO uses the selected tool when available. ON warns if unavailable. \
+             OFF disables generation. Included previews take priority.",
+            NOTE,
+        );
+        let entries = page.entries.as_deref().unwrap_or_default();
+        let mut mode = config.preview_mode();
+        let id = config.preview_provider();
+        if let Some(id) = select_tool(ui, "Preview generator", entries, id, purpose) {
+            config.select_preview(&id, mode);
+        }
+        let modes = PreviewSetting::ALL.map(|mode| (mode, mode.name()));
+        if ui.choice("Generation", &mut mode, &modes) {
+            let id = config.preview_provider().to_owned();
+            config.select_preview(&id, mode);
+        }
+
+        let mut quality = config.brewer_quality().to_owned();
+        let mut upgrades = config.is_brewer_upgrade();
+        let (mut seconds, mut cache) = (config.brewer_seconds(), config.brewer_cache_mib());
+        let qualities = ["fast", "standard", "quality"].map(|name| (name.to_owned(), name));
+        let is_changed = [
+            ui.choice("Initial quality", &mut quality, &qualities),
+            ui.toggle("Upgrade while idle", &mut upgrades),
+            ui.int("Duration (s)", &mut seconds, 5..=30, 1),
+            ui.int("Cache limit (MiB)", &mut cache, 32..=8192, 32),
+        ];
+        if is_changed.contains(&true) {
+            config.set_brewer_options(seconds, cache, &quality, upgrades);
+        }
+
+        let id = config.preview_provider();
+        let is_enabled = mode != PreviewSetting::Off;
+        ui.show("Status", &status(entries, id, purpose, is_enabled));
+        let tool = usable_tool(entries, id, purpose);
+        if mode == PreviewSetting::On && tool.is_none() {
+            ui.note("The preview generator is unavailable.", WARNING);
+        }
+        let is_idle = page.job.is_none();
+        let is_ready = tool.is_some() && is_enabled && is_idle;
+        let has_gui = is_ready && tool.as_ref().is_some_and(|tool| tool.gui.is_some());
+        let clicked = ui.buttons(&[
+            ("Open settings", has_gui),
+            ("Test connection", is_ready),
+            (
+                "Clear generated previews…",
+                is_idle && tool_registry::is_valid_id(id),
+            ),
+        ]);
+        match (clicked, tool) {
+            (Some(2), _) => self.dialog = Some(Dialog::ClearPreviews(id.to_owned())),
+            (Some(button), Some(tool)) => page.run(tool, move |tool| match button {
+                0 => external_tool_manager::launch_gui(tool).map(drop),
+                _ => external_tool_manager::check(tool, purpose, &[], &quality),
+            }),
+            _ => {}
         }
     }
 

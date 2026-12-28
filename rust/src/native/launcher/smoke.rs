@@ -123,6 +123,10 @@ impl Smoke<'_> {
         for (name, dialog) in [
             ("dialog-profile", Dialog::Profile("player2".into(), "")),
             ("dialog-update", Dialog::UpdateSongs(false)),
+            (
+                "dialog-clear",
+                Dialog::ClearPreviews("bmsbrewer".to_owned()),
+            ),
             ("dialog-exit", Dialog::Exit),
         ] {
             self.launcher.dialog = Some(dialog);

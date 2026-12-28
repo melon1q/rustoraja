@@ -664,6 +664,8 @@ impl<H: Host> MainController<H> {
             screen.shutdown(main);
         }
         self.current = None;
+        // プレビューを作る外部ツールも終了する
+        self.selector.preview = None;
         if let Some(sync) = self.favorite_sync.take() {
             sync.close();
         }

@@ -15,4 +15,8 @@ mod selector;
 mod skin_adjustment;
 mod skin_config;
 mod skins;
+#[path = "../common/tracked_audio.rs"]
+mod tracked_audio;
 mod world;
+#[path = "../common/zip.rs"]
+mod zip;

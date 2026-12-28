@@ -315,6 +315,7 @@ dependencies = [
  "flate2",
  "image",
  "lewton",
+ "libc",
  "log",
  "md-5",
  "midir",
@@ -336,6 +337,7 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

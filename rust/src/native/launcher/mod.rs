@@ -103,6 +103,8 @@ enum Dialog {
     Profile(String, &'static str),
     /// Load the songs again; `true` for a rebuild
     UpdateSongs(bool),
+    /// Delete the previews that this tool has generated
+    ClearPreviews(String),
     /// Songs are still being loaded.
     Exit,
 }
@@ -498,6 +500,16 @@ impl Launcher {
                 if clicked == Some(0) {
                     let time = is_rebuild.then(SongUpdateTask::new_rebuild_time);
                     self.update_songs(None, time);
+                }
+                clicked.is_none() && !ui.take_key(&Key::Escape)
+            }
+            Dialog::ClearPreviews(id) => {
+                let outer = ui.begin_dialog("clear", "Clear generated previews", 520.0, 132.0);
+                ui.note(&format!("Delete cached previews in cache/{id}?"), NOTE);
+                let clicked = ui.buttons(&[("OK", true), ("Cancel", true)]);
+                ui.end_dialog(outer);
+                if clicked == Some(0) {
+                    self.tools.clear_previews(id);
                 }
                 clicked.is_none() && !ui.take_key(&Key::Escape)
             }

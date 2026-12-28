@@ -1,7 +1,7 @@
 //! 外部ツール
 
 pub mod external_tool_manager;
-mod strict_json;
+pub(crate) mod strict_json;
 pub mod tool_process;
 pub mod tool_registry;
 

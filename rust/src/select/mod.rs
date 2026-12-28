@@ -3,12 +3,15 @@
 pub mod bar;
 pub mod bar_manager;
 mod bar_sorter;
+pub mod brewer_cache;
+pub mod brewer_client;
 mod chart_replication_mode;
 mod difficulty_filter;
 pub mod ir_table_loader;
 mod mode_filter;
 mod music_select_key;
 mod music_selector;
+mod preview_generator;
 mod preview_music_processor;
 pub mod primary_score_data_cache;
 mod random_course_data;

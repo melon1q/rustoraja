@@ -18,7 +18,7 @@ use beatoraja::system_sound_manager::SystemSoundManager;
 use beatoraja::{BmsPlayerMode, MainContext, MainStateType};
 use tempfile::TempDir;
 
-use crate::preview_music::TrackedAudio;
+use crate::tracked_audio::TrackedAudio;
 use crate::world::{World, wait};
 
 #[derive(Default)]

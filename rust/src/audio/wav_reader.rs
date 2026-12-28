@@ -1,7 +1,7 @@
 use super::pcm_loader::PcmError;
 
 /// WAVファイルのヘッダとサンプルデータ
-pub(super) struct WavReader<'a> {
+pub(crate) struct WavReader<'a> {
     pub format: i32,
     pub channels: i32,
     pub sample_rate: i32,

@@ -25,7 +25,7 @@ mod software_mixer;
 #[cfg(test)]
 mod test_signal;
 pub mod time_stretch_processor;
-mod wav_reader;
+pub(crate) mod wav_reader;
 
 pub use audio_bus::AudioBus;
 pub use audio_driver::{AudioDriver, KeySound, SoundFile, paths, resources};
