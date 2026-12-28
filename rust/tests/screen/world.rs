@@ -121,6 +121,10 @@ impl World {
         }
     }
 
+    pub fn into_parts(self) -> (MainContext, tempfile::TempDir, Arc<AtomicI64>) {
+        (self.main, self._root, self.clock)
+    }
+
     /// Enters a screen the way the main loop does.
     pub fn enter(&mut self, screen: &mut dyn Screen) {
         self.main.timer.restart();

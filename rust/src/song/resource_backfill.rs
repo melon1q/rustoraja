@@ -53,6 +53,10 @@ impl ResourceBackfill {
         }
     }
 
+    pub fn is_finished(&self) -> bool {
+        self.worker.is_finished()
+    }
+
     pub fn shutdown(&self) {
         self.shared.is_stopped.store(true, Ordering::Relaxed);
         self.worker.thread().unpark();

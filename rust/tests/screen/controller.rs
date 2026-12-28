@@ -1,0 +1,214 @@
+use std::fs;
+use std::io::Cursor;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use beatoraja::input::KeyEvent;
+use beatoraja::input::keyboard::ControlKey;
+use beatoraja::main_context::{PlaySkinState, Request, SkinState};
+use beatoraja::main_controller::{Host, Launch, MainController};
+use beatoraja::main_state::Screen;
+use beatoraja::select::BarManager;
+use beatoraja::select::bar::DirectoryBar;
+use beatoraja::skin::SkinType;
+use beatoraja::stream::SongRequests;
+use beatoraja::{BmsPlayerMode, MainContext, MainStateType};
+use tempfile::TempDir;
+
+use crate::world::{World, wait};
+
+#[derive(Default)]
+struct Recorder {
+    skins: Vec<SkinType>,
+    has_exited: bool,
+}
+
+impl Host for Recorder {
+    fn load_skin(&mut self, main: &mut MainContext, _screen: &mut dyn Screen, kind: SkinType) {
+        self.skins.push(kind);
+        main.skin = SkinState {
+            scene: 200,
+            fadeout: 100,
+            play: Some(PlaySkinState {
+                judge_regions: 1,
+                note_expansion_rate: [100, 100],
+                ..PlaySkinState::default()
+            }),
+            ..SkinState::default()
+        };
+    }
+
+    fn handle(&mut self, _main: &mut MainContext, request: Request) {
+        self.has_exited |= matches!(request, Request::Exit);
+    }
+}
+
+struct Game {
+    controller: MainController<Recorder>,
+    root: TempDir,
+    clock: Arc<AtomicI64>,
+}
+
+impl Game {
+    fn new(launch: &Launch, change: impl FnOnce(&mut MainContext)) -> Self {
+        let mut world = World::new();
+        change(&mut world.main);
+        let mut bars = BarManager::new();
+        let songs = world.main.database().songs_by("title", "one");
+        let folder = DirectoryBar::hash("songs", songs);
+        bars.set_append_directory("songs", folder.into());
+        let (main, root, clock) = world.into_parts();
+        let controller = MainController::new(main, Recorder::default(), bars, launch);
+        Self {
+            controller,
+            root,
+            clock,
+        }
+    }
+
+    fn frame(&mut self, ms: i64) {
+        let now = self.controller.main.now + ms;
+        self.clock.fetch_add(ms * 1_000_000, Ordering::Relaxed);
+        self.controller.frame(now);
+    }
+
+    fn run_until(&mut self, state: MainStateType) {
+        for _ in 0..3000 {
+            if self.controller.current_kind() == Some(state) {
+                return;
+            }
+            self.frame(10);
+        }
+        panic!("{state:?} is not reached");
+    }
+
+    fn press(&mut self, key: ControlKey) {
+        self.controller.main.input.set_control(key, true);
+        self.frame(20);
+        self.controller.main.input.set_control(key, false);
+        self.frame(20);
+    }
+
+    fn messages(&self) -> Vec<String> {
+        let main = &self.controller.main;
+        let lines = main.messages.lines(main.now, true);
+        lines.into_iter().map(|line| line.text).collect()
+    }
+}
+
+#[test]
+fn a_song_is_selected_played_and_shown() {
+    let mut game = Game::new(&Launch::default(), |_| {});
+    game.run_until(MainStateType::MusicSelect);
+    game.frame(20);
+    game.press(ControlKey::Right);
+    game.press(ControlKey::Enter);
+    game.run_until(MainStateType::Decide);
+    game.run_until(MainStateType::Play);
+    // One note is hit, so there is a result.
+    while !game
+        .controller
+        .main
+        .timer
+        .elapsed(41)
+        .is_some_and(|time| time >= 1990)
+    {
+        game.frame(10);
+    }
+    let keys = &mut game.controller.main.input.keys;
+    for (pressed, time) in [(true, 2_000_000), (false, 2_050_000)] {
+        for key in 0..7 {
+            keys.change(KeyEvent { key, pressed, time });
+        }
+    }
+    game.run_until(MainStateType::Result);
+    assert!(
+        game.controller
+            .main
+            .resource
+            .score
+            .as_ref()
+            .unwrap()
+            .exscore()
+            > 0
+    );
+    game.frame(1000);
+    game.press(ControlKey::Enter);
+    game.run_until(MainStateType::MusicSelect);
+    let skins = &game.controller.host.skins;
+    let expected = [
+        SkinType::MusicSelect,
+        SkinType::Decide,
+        SkinType::Play7Keys,
+        SkinType::Result,
+        SkinType::MusicSelect,
+    ];
+    assert_eq!(*skins, expected);
+}
+
+#[test]
+fn unplayable_charts_lead_back_to_the_selection() {
+    let launch = Launch {
+        chart: Some((PathBuf::from("missing.bms"), BmsPlayerMode::PLAY)),
+        ..Launch::default()
+    };
+    assert!(Game::new(&launch, |_| {}).controller.host.has_exited);
+
+    let mut game = Game::new(&Launch::default(), |main| main.player.gauge = 5);
+    game.controller.main.resource.original_gauge_option = 2;
+    game.controller.change_state(MainStateType::Play);
+    assert_eq!(
+        game.controller.current_kind(),
+        Some(MainStateType::MusicSelect)
+    );
+    assert_eq!(game.messages(), ["譜面ファイルを読み込めませんでした"]);
+    assert_eq!(game.controller.main.player.gauge, 2);
+}
+
+#[test]
+fn songs_are_updated_behind_the_screens() {
+    let mut game = Game::new(&Launch::default(), |_| {});
+    let folder = game.root.path().join("songs");
+    let chart = fs::read_to_string(folder.join("one/a.bme")).unwrap();
+    fs::create_dir(folder.join("three")).unwrap();
+    fs::write(folder.join("three/d.bme"), chart.replace("one", "three")).unwrap();
+    let songs = folder.display().to_string();
+    game.controller.main.config.bmsroot = vec![songs.clone()];
+    game.controller.update_song(&songs);
+    wait("the update", || {
+        game.frame(1);
+        !game.controller.is_updating_songs()
+    });
+    let main = &game.controller.main;
+    assert_eq!(main.database().songs_by("title", "three").len(), 1);
+}
+
+#[test]
+fn requested_songs_appear_in_the_selection() {
+    let mut game = Game::new(&Launch::default(), |main| main.player.notify_request = true);
+    let main = &game.controller.main;
+    let song = main.database().songs_by("title", "two").remove(0);
+    let sha256 = song.sha256().to_owned();
+    let lines = format!(
+        "!!req {sha256}\n!!req short\nhello\n!!req {sha256}\n!!req {}\n",
+        "0".repeat(64)
+    );
+    let requests = SongRequests::with_source(main, Cursor::new(lines));
+    game.controller.set_song_requests(requests);
+    wait("the messages", || {
+        game.frame(1);
+        game.messages().len() == 3
+    });
+    assert_eq!(
+        game.messages(),
+        [
+            "リクエストされた譜面を所持していません",
+            "two はリクエスト済です",
+            "リクエスト追加: two"
+        ]
+    );
+    let bars = game.controller.selector.bars.bars();
+    let titles: Vec<_> = bars.iter().map(|bar| bar.title()).collect();
+    assert!(titles.contains(&"Stream Request".to_owned()), "{titles:?}");
+}

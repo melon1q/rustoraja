@@ -256,6 +256,10 @@ pub trait ResultView {
     fn display_score(&self) -> Option<&ScoreData>;
     /// プレイ前のスコア
     fn display_old_score(&self) -> &ScoreData;
+    /// プレイしたルールでの、プレイ前のスコア
+    fn old_score(&self) -> &ScoreData {
+        self.display_old_score()
+    }
     fn gauge_type(&self) -> i32;
     fn display_gauge_value(&self, main: &MainContext) -> f32;
     fn replay_status(&self, index: usize) -> Option<ReplayStatus>;

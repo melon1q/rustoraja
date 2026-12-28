@@ -5,6 +5,7 @@
 
 pub mod audio;
 pub mod bms;
+pub mod decide;
 pub mod download;
 pub mod external;
 pub mod gdx_json;
@@ -19,6 +20,7 @@ pub mod result;
 pub mod select;
 pub mod skin;
 pub mod song;
+pub mod stream;
 pub mod tool;
 pub mod video;
 
@@ -38,6 +40,8 @@ mod java_text;
 mod json;
 pub mod local_table_file;
 pub mod main_context;
+pub mod main_controller;
+pub mod main_loader;
 pub mod main_state;
 mod main_state_type;
 pub mod message_queue;
@@ -80,6 +84,7 @@ pub use course_data_accessor::CourseDataAccessor;
 pub use ir_config::IrConfig;
 pub use local_table_file::LocalTableFile;
 pub use main_context::MainContext;
+pub use main_controller::MainController;
 pub use main_state_type::MainStateType;
 pub use play_config::PlayConfig;
 pub use play_data_accessor::PlayDataAccessor;

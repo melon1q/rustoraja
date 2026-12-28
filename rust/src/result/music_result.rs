@@ -899,6 +899,10 @@ impl ResultView for MusicResult {
         }
     }
 
+    fn old_score(&self) -> &ScoreData {
+        &self.base.old_score
+    }
+
     fn display_old_score(&self) -> &ScoreData {
         let secondary = self.secondary().map(|display| &display.previous_best);
         secondary.unwrap_or(&self.base.old_score)

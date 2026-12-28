@@ -26,6 +26,7 @@ nanomp3-core = "0.2.0"
 lewton = "0.10.2"
 claxon = "0.4.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "tga", "webp"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 
 # The golden files hold several megabytes of calls
 [profile.dev]

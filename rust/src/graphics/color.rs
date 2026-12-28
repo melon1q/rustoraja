@@ -30,6 +30,7 @@ impl Color {
         1.0,
     );
     pub const GOLD: Self = Self::new(1.0, 0xd7 as f32 / 255.0, 0.0, 1.0);
+    pub const ORANGE: Self = Self::new(1.0, 0xa5 as f32 / 255.0, 0.0, 1.0);
     pub const LIME: Self = Self::new(
         0x32 as f32 / 255.0,
         0xcd as f32 / 255.0,
