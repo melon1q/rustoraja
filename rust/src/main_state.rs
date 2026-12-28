@@ -85,6 +85,14 @@ pub trait Screen {
     ) {
     }
 
+    /// 今の画面でスキンを描くか
+    fn draws_skin(&self, _main: &MainContext) -> bool {
+        true
+    }
+
+    /// スキンが描かないものを、画面が文字だけで描く
+    fn draw_fallback(&mut self, _main: &mut MainContext, _canvas: &mut dyn Canvas) {}
+
     /// 画面を離れる
     fn shutdown(&mut self, _main: &mut MainContext) {}
 

@@ -385,11 +385,27 @@ impl PlayerConfig {
         inputs[index].as_mut().expect("created above")
     }
 
-    pub fn music_select_input_config(&mut self, side: PlaySide) -> &mut PlayModeConfig {
+    /// [`play_input_config`](Self::play_input_config) と同じ設定を読む。2P 側の設定がまだなければ 1P と同じもの
+    pub fn play_input(&self, mode: Mode, side: PlaySide) -> &PlayModeConfig {
+        let index = self.right_side_index(mode, side);
+        let inputs = self.right_side_input.as_ref();
+        let right = index.and_then(|index| inputs?.get(index)?.as_ref());
+        right.unwrap_or_else(|| self.play_config(mode))
+    }
+
+    /// 選曲画面の操作に使うモード
+    pub fn music_select_mode(&self) -> Mode {
         match self.musicselectinput {
-            1 => &mut self.mode9,
-            2 => &mut self.mode14,
-            _ => self.play_input_config(Mode::Beat7K, side),
+            1 => Mode::Popn9K,
+            2 => Mode::Beat14K,
+            _ => Mode::Beat7K,
+        }
+    }
+
+    pub fn music_select_input_config(&mut self, side: PlaySide) -> &mut PlayModeConfig {
+        match self.music_select_mode() {
+            Mode::Beat7K => self.play_input_config(Mode::Beat7K, side),
+            mode => self.play_config_mut(mode),
         }
     }
 

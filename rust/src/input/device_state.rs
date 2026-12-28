@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::play_mode_config::MidiInput;
+
 /// 毎フレーム、入力機器から読んだままの状態。スキンのスクリプトが直接見る
 #[derive(Debug, Clone, Default)]
 pub struct DeviceState {
@@ -16,6 +18,10 @@ pub struct DeviceState {
     /// 前のフレームからのマウスの動き
     pub cursor_delta: (i32, i32),
     pub controllers: Vec<ControllerState>,
+    /// このフレームで押された MIDI の入力
+    pub just_pressed_midi: Vec<MidiInput>,
+    /// このフレームでマウス皿として動いた向き
+    pub just_moved_mouse_scratch: Vec<i32>,
     /// 画面の大きさ
     pub screen: (i32, i32),
     /// スキンの上に出した設定画面などが入力を使っている
@@ -27,6 +33,8 @@ pub struct ControllerState {
     pub name: String,
     /// 押されているボタン
     pub buttons: BTreeSet<i32>,
+    /// このフレームで、機器の設定に従って押されたとみなしたボタン。押した順
+    pub just_pressed_buttons: Vec<i32>,
 }
 
 impl DeviceState {

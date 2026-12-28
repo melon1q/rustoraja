@@ -3,7 +3,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
 
-use beatoraja::input::controller::{AnalogScratch, AnalogScratchAlgorithm, bm_keys};
+use beatoraja::input::controller::{
+    AnalogScratch, AnalogScratchAlgorithm, assign_devices, bm_keys,
+};
 use beatoraja::input::keyboard::keyboard_shortcut::{MASK_ALT, MASK_CTRL, MASK_SHIFT};
 use beatoraja::input::keyboard::{ControlKey, keys, windows_keyboard_mapping};
 use beatoraja::input::{ControllerState, KeyEvent, KeyStates};
@@ -100,6 +102,10 @@ struct Controller {
     axes: Vec<f32>,
     hat: u8,
     scratch: RefCell<HashMap<(i32, bool, bool, i32, i32), Scratch>>,
+    /// Buttons held at the last [`Self::update_presses`], and those that went down since
+    /// the last frame. Only for assigning buttons.
+    held: BTreeSet<i32>,
+    just_pressed: Vec<i32>,
 }
 
 struct Scratch {
@@ -143,7 +149,25 @@ impl Controller {
             axes,
             hat,
             scratch: RefCell::default(),
+            held: BTreeSet::new(),
+            just_pressed: Vec::new(),
         }
+    }
+
+    fn held(&self, config: &ControllerConfig) -> BTreeSet<i32> {
+        (0..bm_keys::MAX_ID)
+            .filter(|&key| self.pressed(key, config).0)
+            .collect()
+    }
+
+    fn update_presses(&mut self, bindings: Option<&PlayModeConfig>) {
+        let mut configs = bindings.into_iter().flat_map(PlayModeConfig::controller);
+        let held = match configs.find(|config| config.name == self.name) {
+            Some(config) => self.held(config),
+            None => self.held(&ControllerConfig::default()),
+        };
+        self.just_pressed.extend(held.difference(&self.held));
+        self.held = held;
     }
 
     fn pressed(&self, key: i32, config: &ControllerConfig) -> (bool, Option<f32>) {
@@ -242,24 +266,6 @@ fn unique_name<'a>(name: &str, used: impl Iterator<Item = &'a str>) -> String {
     unique
 }
 
-/// Gives each device, in connection order, to the first free binding with its name or no name.
-fn assign_devices<'a>(
-    devices: impl Iterator<Item = &'a str>,
-    bindings: &[ControllerConfig],
-) -> Vec<Option<usize>> {
-    let mut assigned = vec![None; bindings.len()];
-    for (device, name) in devices.enumerate() {
-        let side = (0..bindings.len()).find(|&side| {
-            let binding = &bindings[side].name;
-            assigned[side].is_none() && (binding.is_empty() || binding == name)
-        });
-        if let Some(side) = side {
-            assigned[side] = Some(device);
-        }
-    }
-    assigned
-}
-
 fn axis_value(value: i16) -> f32 {
     (value as f32 / 32767.0).clamp(-1.0, 1.0)
 }
@@ -319,6 +325,11 @@ impl Input {
         for device in &self.controllers {
             device.scratch.borrow_mut().clear();
         }
+        // What is already held was not pressed for this screen.
+        self.update_presses();
+        for device in &mut self.controllers {
+            device.just_pressed.clear();
+        }
         let bindings = self.bindings.as_ref();
         main.input.shortcuts.configure(
             &main.player,
@@ -330,6 +341,15 @@ impl Input {
             |key| main.devices.keys.contains(&key),
         );
         self.sync(main, time(main, 0));
+    }
+
+    /// Finds newly pressed buttons for the screen that assigns them.
+    fn update_presses(&mut self) {
+        if self.kind == Some(MainStateType::Config) {
+            for device in &mut self.controllers {
+                device.update_presses(self.bindings.as_deref());
+            }
+        }
     }
 
     fn sync(&self, main: &mut MainContext, when: i64) {
@@ -404,8 +424,11 @@ impl Input {
         }
     }
 
-    pub fn begin_frame(&self, main: &mut MainContext) {
+    pub fn begin_frame(&mut self, main: &mut MainContext) {
         main.devices.just_pressed_keys.clear();
+        main.devices.just_pressed_midi.clear();
+        main.devices.just_moved_mouse_scratch.clear();
+        self.midi.just_pressed.clear();
         main.devices.just_pressed_buttons.fill(false);
         main.devices.cursor_delta = (0, 0);
     }
@@ -506,16 +529,17 @@ impl Input {
                 main.devices.cursor_delta.0 += xrel;
                 main.devices.cursor_delta.1 += yrel;
                 let when = time(main, age);
-                let distance = self.bindings.as_ref().map_or(1, |config| {
-                    config
-                        .keyboard
-                        .mouse_scratch_config
-                        .mouse_scratch_distance
-                        .max(1)
-                });
+                let mouse = { &self.bindings }
+                    .as_ref()
+                    .map(|config| &config.keyboard.mouse_scratch_config);
+                let distance = mouse.map_or(1, |mouse| mouse.mouse_scratch_distance.max(1));
+                let is_scratch = mouse.is_some_and(|mouse| mouse.mouse_scratch_enabled);
                 for (axis, displacement) in [xrel, -xrel, -yrel, yrel].into_iter().enumerate() {
                     if displacement >= distance {
                         self.mouse_motion[axis] = when;
+                        if is_scratch && self.focused {
+                            main.devices.just_moved_mouse_scratch.push(axis as i32);
+                        }
                     }
                 }
             }
@@ -539,8 +563,9 @@ impl Input {
             } => {
                 self.focused = false;
                 self.midi.clear();
-                for device in &self.controllers {
+                for device in &mut self.controllers {
                     device.scratch.borrow_mut().clear();
+                    device.just_pressed.clear();
                 }
                 self.mouse_motion.fill(i64::MIN);
                 main.devices.keys.clear();
@@ -552,6 +577,10 @@ impl Input {
                 ..
             } => self.focused = true,
             _ => {}
+        }
+        // A button may go down and up again within one frame.
+        if event.is_joy() {
+            self.update_presses();
         }
         let keys = &main.devices.keys;
         let modifiers =
@@ -585,20 +614,24 @@ impl Input {
             self.midi.clear();
         }
         self.sync(main, time(main, 0));
-        main.devices.controllers = self
-            .controllers
-            .iter()
-            .map(|device| {
-                let config = ControllerConfig::default();
-                let buttons: BTreeSet<_> = (0..bm_keys::MAX_ID)
-                    .filter(|&key| device.pressed(key, &config).0)
-                    .collect();
-                ControllerState {
-                    name: device.name.clone(),
-                    buttons,
-                }
-            })
-            .collect();
+        self.update_presses();
+        let is_focused = self.focused;
+        if is_focused {
+            let presses = self.midi.just_pressed.iter().copied();
+            main.devices.just_pressed_midi.extend(presses);
+        }
+        let states = self.controllers.iter_mut().map(|device| {
+            let mut just_pressed_buttons = std::mem::take(&mut device.just_pressed);
+            if !is_focused {
+                just_pressed_buttons.clear();
+            }
+            ControllerState {
+                name: device.name.clone(),
+                buttons: device.held(&ControllerConfig::default()),
+                just_pressed_buttons,
+            }
+        });
+        main.devices.controllers = states.collect();
     }
 }
 
@@ -623,20 +656,5 @@ mod tests {
             names.push(name);
         }
         assert_eq!(names, ["Pad", "Pad-2", "Turntable", "Pad-3"]);
-
-        let bindings = |names: [&str; 2]| {
-            names.map(|name| {
-                let mut config = ControllerConfig::default();
-                config.name = name.into();
-                config
-            })
-        };
-        let assign =
-            |names: &[&str], sides| assign_devices(names.iter().copied(), &bindings(sides));
-        assert_eq!(assign(&["A", "B"], ["", ""]), [Some(0), Some(1)]);
-        // A device bound to one side is never used for the unnamed other side too.
-        assert_eq!(assign(&["A", "B"], ["B", ""]), [Some(1), Some(0)]);
-        assert_eq!(assign(&["B"], ["B", ""]), [Some(0), None]);
-        assert_eq!(assign(&["A"], ["B", "C"]), [None, None]);
     }
 }

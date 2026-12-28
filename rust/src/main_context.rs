@@ -120,6 +120,19 @@ pub struct SkinState {
     pub play: Option<PlaySkinState>,
     /// スキン設定画面のスキンでなければ `None`
     pub configuration: Option<ConfigurationSkinState>,
+    /// キーコンフィグ画面のスキンでなければ `None`
+    pub key_config: Option<KeyConfigSkinState>,
+}
+
+/// キーコンフィグ画面のスキンが描けるもの
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyConfigSkinState {
+    /// LR2 のスキンか。LR2 にページのない 24KEYS 系のモードを飛ばす
+    pub is_lr2_layout: bool,
+    /// 描くものがあるか。なければ画面が文字だけで描く
+    pub draws_screen: bool,
+    /// ショートカットの編集画面も描くか
+    pub draws_shortcuts: bool,
 }
 
 /// スキン設定画面のスキンの設定
@@ -137,6 +150,8 @@ pub struct ConfigurationSkinState {
 /// 全ての画面が共有するもの
 pub struct MainContext {
     pub config: Config,
+    /// 全体の設定を保存するフォルダ。空なら作業フォルダ
+    pub config_directory: PathBuf,
     pub player: PlayerConfig,
     pub resource: PlayerResource,
     pub timer: TimerManager,
@@ -189,6 +204,7 @@ impl MainContext {
     pub fn new(parts: MainContextParts) -> Self {
         Self {
             config: parts.config,
+            config_directory: PathBuf::new(),
             player: parts.player,
             resource: parts.resource,
             timer: TimerManager::new(),
@@ -219,6 +235,16 @@ impl MainContext {
 
     pub fn database(&self) -> &dyn SongDatabaseAccessor {
         &*self.library.database
+    }
+
+    /// 設定を保存する。プレイヤーの設定を保存できなければ `false`
+    pub fn save_config(&mut self) -> bool {
+        self.config.write_to(&self.config_directory);
+        let is_saved = self.player.write(&self.config.playerpath);
+        if is_saved {
+            log::info!("設定情報を保存");
+        }
+        is_saved
     }
 
     /// 起動してからの時間(ミリ秒)

@@ -2,9 +2,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use beatoraja::config::DisplayMode;
+use beatoraja::configuration::{KeyConfiguration, SkinConfiguration};
 use beatoraja::external::screen_shot;
 use beatoraja::graphics::{Color, Pixmap, Rectangle};
-use beatoraja::input::keyboard::{ControlKey, KeyboardShortcut, keys};
+use beatoraja::input::keyboard::KeyboardShortcut;
 use beatoraja::main_context::Request;
 use beatoraja::main_controller::{Host, Launch};
 use beatoraja::main_state::{Screen, StateMut, StateRef};
@@ -15,9 +16,7 @@ use beatoraja::select::bar_manager::BarEnvironment;
 use beatoraja::skin::property::Writer;
 use beatoraja::skin::text::SkinText;
 use beatoraja::skin::{self, Skin, SkinConfig, SkinType};
-use beatoraja::{
-    Config, MainContext, MainController, MainStateType, PlayerConfig, ScoreData, ScoreDataProperty,
-};
+use beatoraja::{Config, MainContext, MainController, MainStateType, PlayerConfig};
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Scancode;
 use sdl2::mouse::MouseButton;
@@ -27,31 +26,9 @@ use sdl2::video::{FullscreenType, Window};
 use sdl2::{Sdl, VideoSubsystem};
 
 use super::audio::NativeAudio;
-use super::input::{Input, keycode};
+use super::input::Input;
 use super::movie;
 use super::render::Renderer;
-
-struct SettingsScreen {
-    kind: MainStateType,
-    score: ScoreDataProperty,
-}
-
-impl Screen for SettingsScreen {
-    fn kind(&self) -> MainStateType {
-        self.kind
-    }
-    fn score(&self) -> &ScoreDataProperty {
-        &self.score
-    }
-    fn score_data(&self) -> Option<&ScoreData> {
-        None
-    }
-    fn input(&mut self, main: &mut MainContext) {
-        if main.input.take_control_press(ControlKey::Escape) {
-            main.request(Request::ChangeState(MainStateType::MusicSelect));
-        }
-    }
-}
 
 fn make_canvas(
     video: &VideoSubsystem,
@@ -122,6 +99,15 @@ fn key_event(key: Scancode, pressed: bool) -> Event {
     }
 }
 
+/// The screens the smoke test shows, and for how many frames.
+const SMOKE_SCREENS: [MainStateType; 4] = [
+    MainStateType::MusicSelect,
+    MainStateType::Config,
+    MainStateType::SkinConfig,
+    MainStateType::MusicSelect,
+];
+const SMOKE_FRAMES: usize = 12;
+
 fn button_id(button: MouseButton) -> Option<usize> {
     Some(match button {
         MouseButton::Left => 0,
@@ -156,10 +142,6 @@ struct NativeHost<'a> {
     screenshot_taken: bool,
     editor: Option<Editor>,
     edit_result: Option<(EditAction, String)>,
-    settings_mode: beatoraja::bms::model::Mode,
-    settings_skin: SkinType,
-    capture_key: Option<usize>,
-    captured: Option<i32>,
 }
 
 impl NativeHost<'_> {
@@ -230,16 +212,6 @@ impl NativeHost<'_> {
                             }
                         }
                         _ => {}
-                    }
-                } else if self.capture_key.is_some() {
-                    if *key == Scancode::Escape {
-                        self.capture_key = None;
-                    } else {
-                        self.captured = if *key == Scancode::Delete {
-                            Some(-1)
-                        } else {
-                            keycode(*key)
-                        };
                     }
                 }
             }
@@ -324,146 +296,6 @@ impl NativeHost<'_> {
             font.draw(&mut self.renderer, text, (x, top), color);
         }
     }
-
-    fn draw_settings(&mut self, main: &mut MainContext, kind: MainStateType) {
-        let (width, height) = (self.renderer.size.0 as f32, self.renderer.size.1 as f32);
-        self.renderer.fill(
-            Rectangle::new(width * 0.1, height * 0.1, width * 0.8, height * 0.8),
-            Color::new(0.12, 0.19, 0.26, 1.0),
-        );
-        let header = if kind == MainStateType::Config {
-            "Keyboard settings"
-        } else {
-            "Skin settings"
-        };
-        self.draw_text(main, header, width * 0.14, height * 0.85, 29, Color::WHITE);
-        self.draw_text(
-            main,
-            "Escape returns to song select",
-            width * 0.14,
-            height * 0.79,
-            18,
-            Color::GRAY,
-        );
-        let clicks = std::mem::take(&mut self.clicks);
-        let clicked = |area: Rectangle| {
-            clicks
-                .iter()
-                .any(|(button, x, y)| *button == 0 && area.contains(*x as f32, height - *y as f32))
-        };
-        let switch = Rectangle::new(width * 0.14, height * 0.68, width * 0.55, 38.0);
-        self.renderer
-            .fill(switch, Color::new(0.19, 0.36, 0.47, 1.0));
-        if kind == MainStateType::Config {
-            let modes = beatoraja::bms::model::Mode::ALL;
-            if clicked(switch) {
-                let index = modes
-                    .iter()
-                    .position(|mode| *mode == self.settings_mode)
-                    .unwrap_or(0);
-                self.settings_mode = modes[(index + 1) % modes.len()];
-                self.capture_key = None;
-            }
-            self.draw_text(
-                main,
-                &format!("{}  ›", self.settings_mode.name()),
-                switch.x + 12.0,
-                switch.y + 29.0,
-                20,
-                Color::WHITE,
-            );
-            if let (Some(index), Some(key)) = (self.capture_key, self.captured.take()) {
-                let keyboard = &mut main.player.play_config_mut(self.settings_mode).keyboard;
-                if let Some(binding) = keyboard.keys.get_mut(index) {
-                    *binding = key;
-                }
-                self.capture_key = None;
-            }
-            let bindings = main
-                .player
-                .play_config(self.settings_mode)
-                .keyboard
-                .keys
-                .clone();
-            for (index, key) in bindings.into_iter().enumerate() {
-                let w = width * 0.078;
-                let area = Rectangle::new(
-                    width * 0.14 + (index % 9) as f32 * w,
-                    height * 0.58 - (index / 9) as f32 * 42.0,
-                    w - 5.0,
-                    36.0,
-                );
-                if clicked(area) {
-                    self.capture_key = Some(index);
-                }
-                self.renderer.fill(
-                    area,
-                    if self.capture_key == Some(index) {
-                        Color::BLUE
-                    } else {
-                        Color::new(0.18, 0.27, 0.35, 1.0)
-                    },
-                );
-                self.draw_text(
-                    main,
-                    &format!("{} {}", index + 1, keys::name(key).unwrap_or("—")),
-                    area.x + 5.0,
-                    area.y + 26.0,
-                    16,
-                    Color::WHITE,
-                );
-            }
-            if self.capture_key.is_some() {
-                self.draw_text(
-                    main,
-                    "Press a key to assign it, or Escape to cancel",
-                    width * 0.14,
-                    height * 0.16,
-                    17,
-                    Color::CYAN,
-                );
-            }
-        } else {
-            if clicked(switch) {
-                self.settings_skin =
-                    SkinType::ALL[(self.settings_skin.id() as usize + 1) % SkinType::ALL.len()];
-            }
-            self.draw_text(
-                main,
-                &format!("{}  ›", self.settings_skin.name()),
-                switch.x + 12.0,
-                switch.y + 29.0,
-                20,
-                Color::WHITE,
-            );
-            let file = Rectangle::new(width * 0.14, height * 0.55, width * 0.55, 42.0);
-            self.renderer.fill(file, Color::new(0.18, 0.27, 0.35, 1.0));
-            let path = main
-                .player
-                .skin(self.settings_skin)
-                .and_then(|skin| skin.path.as_deref())
-                .unwrap_or("Choose skin")
-                .to_owned();
-            self.draw_text(main, &path, file.x + 12.0, file.y + 30.0, 17, Color::WHITE);
-            if clicked(file) {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Skin", &["lr2skin", "json", "luaskin"])
-                    .pick_file()
-                {
-                    if skin::load_header(&path, &main.config.skinpath).is_some() {
-                        main.player.set_skin_config(
-                            self.settings_skin,
-                            beatoraja::PlaySide::P1,
-                            Some(SkinConfig {
-                                path: Some(path.to_string_lossy().into_owned()),
-                                ..SkinConfig::default()
-                            }),
-                        );
-                    }
-                }
-            }
-        }
-    }
 }
 
 impl Host for NativeHost<'_> {
@@ -503,7 +335,6 @@ impl Host for NativeHost<'_> {
         if self.kind != Some(screen.kind()) {
             self.skin = None;
             self.kind = Some(screen.kind());
-            self.capture_key = None;
             self.close_editor(main, false);
         }
         if main
@@ -526,11 +357,9 @@ impl Host for NativeHost<'_> {
                 EditAction::Skin(writer) => writer(&mut StateMut { main, screen }, text),
             }
         }
-        if matches!(
-            screen.kind(),
-            MainStateType::Config | MainStateType::SkinConfig
-        ) {
-            self.draw_settings(main, screen.kind());
+        if !screen.draws_skin(main) {
+            self.clicks.clear();
+            self.drag = false;
         } else if let Some(mut skin) = self.skin.take() {
             let transform = skin.transform(StateRef { main, screen });
             self.renderer
@@ -572,7 +401,7 @@ impl Host for NativeHost<'_> {
             skin.draw(&mut self.renderer, &mut StateMut { main, screen });
             self.skin = Some(skin);
             self.renderer.transform(0.0, 0.0, 1.0, 1.0);
-        } else {
+        } else if screen.kind() != MainStateType::Config {
             self.draw_text(
                 main,
                 "Skin unavailable",
@@ -582,6 +411,7 @@ impl Host for NativeHost<'_> {
                 Color::WHITE,
             );
         }
+        screen.draw_fallback(main, &mut self.renderer);
         if let Some(editor) = &self.editor {
             let text = editor.text.clone();
             let title = match editor.action {
@@ -730,18 +560,12 @@ pub fn run(
         screenshot_taken: false,
         editor: None,
         edit_result: None,
-        settings_mode: beatoraja::bms::model::Mode::Beat7K,
-        settings_skin: SkinType::MusicSelect,
-        capture_key: None,
-        captured: None,
     };
     let mut controller = MainController::new(main, host, bars, &launch);
-    for kind in [MainStateType::Config, MainStateType::SkinConfig] {
-        controller.config_screens.push(Box::new(SettingsScreen {
-            kind,
-            score: ScoreDataProperty::default(),
-        }));
-    }
+    controller.config_screens = vec![
+        Box::new(KeyConfiguration::new()),
+        Box::new(SkinConfiguration::new()),
+    ];
     let mut input = Input::new(sdl.joystick()?);
     let mut events = sdl.event_pump()?;
     let timer = sdl.timer()?;
@@ -751,6 +575,7 @@ pub fn run(
     let mut fps_frames = 0;
     let mut frames = 0;
     let mut result_frames = 0;
+    let mut is_loaded = true;
     let event_sender = sdl.event()?;
     while !controller.host.quit {
         let frame_start = Instant::now();
@@ -789,8 +614,15 @@ pub fn run(
             if result_frames >= 12 || start.elapsed() >= Duration::from_secs(20) {
                 break;
             }
-        } else if smoke && frames >= 12 {
-            break;
+        } else if smoke && frames % SMOKE_FRAMES == 0 {
+            // Without a chart, the smoke test visits the menu and the settings.
+            let shown = controller.current_kind();
+            let expected = SMOKE_SCREENS[frames / SMOKE_FRAMES - 1];
+            is_loaded &= controller.host.skin.is_some() && shown == Some(expected);
+            match SMOKE_SCREENS.get(frames / SMOKE_FRAMES) {
+                Some(&next) => controller.change_state(next),
+                None => break,
+            }
         }
         let fps = controller.main.config.max_frame_per_second;
         if fps > 0 {
@@ -800,11 +632,11 @@ pub fn run(
             }
         }
     }
-    let loaded = controller.host.skin.is_some();
+    is_loaded &= controller.host.skin.is_some();
     controller.close();
     native_audio.close();
-    if smoke && !loaded {
-        return Err("Native smoke test: default skin did not load".to_owned());
+    if smoke && !is_loaded {
+        return Err("Native smoke test: a screen or its skin did not load".to_owned());
     }
     if smoke_chart && result_frames == 0 {
         return Err("Native smoke test: the chart did not reach the result screen".to_owned());

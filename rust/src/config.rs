@@ -427,7 +427,8 @@ impl Config {
         self.write_to(Path::new(""));
     }
 
-    fn write_to(&mut self, directory: &Path) {
+    /// 指定したフォルダに書く
+    pub(crate) fn write_to(&mut self, directory: &Path) {
         if preview_guard::blocks("config write") {
             return;
         }

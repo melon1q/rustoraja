@@ -252,6 +252,14 @@ impl GameInput {
         self.controls[key.id()].modifiers & modifiers == modifiers && self.take_control_press(key)
     }
 
+    /// 押したままの操作用のキーを、押し直すまで操作とみなさない
+    pub fn suppress_held_controls(&mut self, is_down: impl Fn(i32) -> bool) {
+        for state in &mut self.controls {
+            state.is_new = false;
+        }
+        self.shortcuts.reset(is_down);
+    }
+
     /// `side`: コントローラーなら、1P側(0)か2P側(1)
     pub fn set_start(&mut self, side: Option<usize>, pressed: bool) {
         match side {

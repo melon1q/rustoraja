@@ -75,6 +75,13 @@ struct Pattern {
     get: Get,
 }
 
+impl Pattern {
+    fn property(&self, index: usize) -> BooleanProperty {
+        let index = index as i32;
+        BooleanProperty::builtin(self.first_id + index, Static::Never, index, self.get)
+    }
+}
+
 #[derive(Clone)]
 enum Source {
     Builtin {
@@ -90,6 +97,8 @@ enum Source {
 #[derive(Clone)]
 pub struct BooleanProperty {
     source: Source,
+    /// スキンの関数なら `None`
+    id: Option<i32>,
     is_negated: bool,
 }
 
@@ -105,15 +114,22 @@ impl BooleanProperty {
     pub fn from_function(get: impl Fn(StateRef) -> bool + 'static) -> Self {
         Self {
             source: Source::Function(Rc::new(get)),
+            id: None,
             is_negated: false,
         }
     }
 
-    fn builtin(timing: Static, param: i32, get: Get) -> Self {
+    fn builtin(id: i32, timing: Static, param: i32, get: Get) -> Self {
         Self {
             source: Source::Builtin { timing, param, get },
+            id: Some(id),
             is_negated: false,
         }
+    }
+
+    /// 逆でない、この番号の条件か
+    pub fn is_id(&self, id: i32) -> bool {
+        self.id == Some(id) && !self.is_negated
     }
 
     pub fn negate(mut self) -> Self {
@@ -130,7 +146,7 @@ impl BooleanProperty {
     fn find(id: i32) -> Option<Self> {
         let pattern = PATTERNS.iter().find_map(|pattern| {
             let index = numbered_id(id, pattern.first_id, pattern.count)?;
-            Some(Self::builtin(Static::Never, index as i32, pattern.get))
+            Some(pattern.property(index))
         });
         pattern.or_else(|| Self::from_entry(|entry| entry.id == id))
     }
@@ -142,14 +158,19 @@ impl BooleanProperty {
         }
         let pattern = PATTERNS.iter().find_map(|pattern| {
             let index = numbered(name, pattern.prefix, pattern.suffix, pattern.count)?;
-            Some(Self::builtin(Static::Never, index as i32, pattern.get))
+            Some(pattern.property(index))
         });
         pattern.or_else(|| Self::from_entry(|entry| entry.name == name))
     }
 
     fn from_entry(matches: impl Fn(&Entry) -> bool) -> Option<Self> {
         let entry = ENTRIES.iter().find(|entry| matches(entry))?;
-        Some(Self::builtin(entry.timing, entry.param, entry.get))
+        Some(Self::builtin(
+            entry.id,
+            entry.timing,
+            entry.param,
+            entry.get,
+        ))
     }
 
     /// この画面では値が変わらないか。変わらない条件は、スキンを読んだ後に一度だけ調べる

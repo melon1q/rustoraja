@@ -26,6 +26,8 @@ pub use skin_config::SkinConfig;
 pub use skin_header::SkinHeader;
 pub use skin_type::SkinType;
 
+use crate::main_context::KeyConfigSkinState;
+
 /// Loads a skin using the format indicated by its file extension.
 pub fn load(
     path: &std::path::Path,
@@ -33,11 +35,32 @@ pub fn load(
     property: &skin_config::Property,
     state: crate::main_state::StateRef<'_>,
 ) -> Option<Skin> {
-    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let mut skin = match extension.as_str() {
         "lr2skin" => lr2::load(path, kind, property, state),
         "json" => json::load(path, json::SkinSyntax::Json, kind, property, state),
         "luaskin" => json::load(path, json::SkinSyntax::Lua, kind, property, state),
         _ => None,
+    }?;
+    if kind == SkinType::KeyConfig {
+        skin.state.key_config = Some(key_config_state(&skin, extension == "lr2skin"));
+        // LR2 passes a click to every button below the cursor.
+        skin.clicks_overlapping_objects = extension == "lr2skin";
+    }
+    Some(skin)
+}
+
+fn key_config_state(skin: &Skin, is_lr2_layout: bool) -> KeyConfigSkinState {
+    let draws_shortcuts = skin.objects().iter().any(|object| {
+        let conditions = &object.placement().conditions.properties;
+        conditions
+            .iter()
+            .any(|condition| condition.is_id(skin_property::OPTION_KEYCONFIG_SHORTCUT_EDITOR))
+    });
+    KeyConfigSkinState {
+        is_lr2_layout,
+        draws_screen: !skin.objects().is_empty(),
+        draws_shortcuts,
     }
 }
 

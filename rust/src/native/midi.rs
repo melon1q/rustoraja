@@ -17,6 +17,8 @@ pub struct Midi {
     receive: mpsc::Receiver<Packet>,
     overflow: Arc<AtomicBool>,
     held: HashSet<(usize, u8, MidiInput)>,
+    /// Inputs that went down since they were last taken.
+    pub just_pressed: Vec<MidiInput>,
 }
 
 impl Midi {
@@ -60,11 +62,13 @@ impl Midi {
             receive,
             overflow,
             held: HashSet::new(),
+            just_pressed: Vec::new(),
         }
     }
 
     pub fn clear(&mut self) {
         self.held.clear();
+        self.just_pressed.clear();
         while self.receive.try_recv().is_ok() {}
     }
 
@@ -88,7 +92,9 @@ impl Midi {
         let mut set = |input, down| {
             let key = (packet.port, channel, input);
             if down {
-                self.held.insert(key);
+                if self.held.insert(key) {
+                    self.just_pressed.push(input);
+                }
             } else {
                 self.held.remove(&key);
             }
@@ -128,6 +134,7 @@ mod tests {
             receive,
             overflow: Arc::default(),
             held: HashSet::new(),
+            just_pressed: Vec::new(),
         };
         let packet = |data| Packet {
             port: 0,
@@ -146,5 +153,6 @@ mod tests {
         assert!(!midi.pressed(Some(plus)) && midi.pressed(Some(minus)));
         midi.apply(&packet([0xe0, 0, 64]));
         assert!(!midi.pressed(Some(minus)));
+        assert_eq!(midi.just_pressed, [MidiInput::note(60), plus, minus]);
     }
 }

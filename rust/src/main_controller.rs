@@ -613,13 +613,7 @@ impl<H: Host> MainController<H> {
 
     /// 設定を保存する。プレイヤーの設定を保存できなければ `false`
     pub fn save_config(&mut self) -> bool {
-        let main = &mut self.main;
-        main.config.write();
-        let is_saved = main.player.write(&main.config.playerpath);
-        if is_saved {
-            log::info!("設定情報を保存");
-        }
-        is_saved
+        self.main.save_config()
     }
 
     /// 裏の処理を止め、設定を保存する

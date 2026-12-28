@@ -21,7 +21,7 @@ fn directory(file: &CustomFile) -> &Path {
 }
 
 /// `*` は任意の文字列、`?` は任意の一文字
-fn matches_glob(pattern: &[char], name: &[char]) -> bool {
+pub(crate) fn matches_glob(pattern: &[char], name: &[char]) -> bool {
     match (pattern.split_first(), name.split_first()) {
         (None, None) => true,
         (Some(('*', rest)), _) => {

@@ -114,6 +114,7 @@ impl World {
         let clock = Arc::new(AtomicI64::new(0));
         let shared = clock.clone();
         main.timer = TimerManager::with_clock(move || shared.load(Ordering::Relaxed));
+        main.config_directory = root.path().into();
         Self {
             main,
             _root: root,
