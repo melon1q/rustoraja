@@ -1,4 +1,4 @@
-use super::{Canvas, Frame, Placement, SkinObject, SkinSource};
+use super::{Canvas, Frame, Placement, SkinObject, SkinSource, placed};
 use crate::graphics::Rectangle;
 use crate::main_state::{StateMut, StateRef};
 use crate::skin::property::{FloatProperty, Writer};
@@ -82,13 +82,7 @@ impl SkinSlider {
 }
 
 impl SkinObject for SkinSlider {
-    fn placement(&self) -> &Placement {
-        &self.placement
-    }
-
-    fn placement_mut(&mut self) -> &mut Placement {
-        &mut self.placement
-    }
+    placed!();
 
     fn validate(&mut self) -> bool {
         self.source.is_valid() && !self.placement.destinations().is_empty()

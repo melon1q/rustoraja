@@ -16,6 +16,7 @@ use crate::select::bar::{Bar, SongLibrary};
 use crate::skin::SkinCalls;
 use crate::skin::object::SkinOffset;
 use crate::skin::skin_property;
+use crate::skin::text::Fonts;
 use crate::song::{SongData, SongDatabaseAccessor};
 use crate::system_sound_manager::{SoundType, SystemSoundManager};
 use crate::{Config, MainStateType, PlayerConfig, PlayerResource, RivalDataAccessor, TimerManager};
@@ -75,6 +76,8 @@ pub struct PlaySkinState {
     pub note_expansion_rate: [i32; 2],
     /// BATTLE で 1P と 2P の入力を入れ替える
     pub is_flip_side: bool,
+    /// プラクティスの設定をスキンが描く
+    pub has_practice: bool,
     pub pomyu: PomyuCharaProcessor,
 }
 
@@ -117,10 +120,14 @@ pub struct MainContext {
     pub offsets: Vec<SkinOffset>,
     pub skin: SkinState,
     pub skin_calls: SkinCalls,
+    /// 読み込んだフォント
+    pub fonts: Fonts,
     /// スキンの座標でのマウスの位置
     pub mouse: (i32, i32),
     pub rankings: RankingDataCache<SharedRanking>,
     pub random: JavaRandom,
+    /// 画面の更新の頻度(Hz)。分からなければ 0
+    pub refresh_rate: i32,
     pub fps: i32,
     /// 起動した時刻(ミリ秒)
     pub boot_time: i64,
@@ -162,9 +169,11 @@ impl MainContext {
             offsets: vec![SkinOffset::default(); skin_property::OFFSET_MAX as usize + 1],
             skin: SkinState::default(),
             skin_calls: SkinCalls::default(),
+            fonts: Fonts::default(),
             mouse: (0, 0),
             rankings: RankingDataCache::default(),
             random: JavaRandom::from_entropy(),
+            refresh_rate: 0,
             fps: 0,
             boot_time: parts.now,
             now: parts.now,

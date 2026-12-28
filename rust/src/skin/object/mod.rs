@@ -12,6 +12,20 @@ mod skin_slider;
 mod skin_source;
 mod stretch_type;
 
+/// [`Placement`] を持つ部品の、位置の取り出し方
+macro_rules! placed {
+    () => {
+        fn placement(&self) -> &$crate::skin::object::Placement {
+            &self.placement
+        }
+
+        fn placement_mut(&mut self) -> &mut $crate::skin::object::Placement {
+            &mut self.placement
+        }
+    };
+}
+pub(crate) use placed;
+
 pub use canvas::{Blend, Canvas, Outline, Paint, Rotation};
 pub use float_formatter::FloatFormatter;
 pub use number_images::Align;

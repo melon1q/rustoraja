@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use crate::bms::model::Mode;
+use crate::bms::model::{BmsModel, Mode};
 use crate::ir::RankingData;
+use crate::play::secondary_judging_group::GaugeHistory;
 use crate::play::{
-    GrooveGauge, JudgeAlgorithm, JudgeManager, LaneRenderer, PracticeConfiguration, ScoringInfo,
-    SecondaryScoringRule,
+    GrooveGauge, JudgeAlgorithm, JudgeManager, LaneCanvas, LaneRenderer, LaneSkin,
+    PracticeConfiguration, ScoringInfo, SecondaryScoringRule,
 };
 use crate::result::TimingDistribution;
 use crate::select::bar::Bar;
@@ -224,6 +225,18 @@ pub trait PlayView {
     /// BATTLE か
     fn is_battle(&self) -> bool;
     fn is_poor_layer_showing(&self, main: &MainContext, player: usize) -> bool;
+    /// 演奏中の譜面。判定の結果も入っている
+    fn model(&self) -> Option<&BmsModel>;
+    /// レーンに描く譜面上の時刻(ms)。`time` は画面の時間
+    fn chart_time(&self, main: &MainContext, time: i64) -> i64;
+    /// 1人分のレーンを描く。`side` は BATTLE の 2P なら 1
+    fn draw_lanes(
+        &mut self,
+        main: &mut MainContext,
+        side: usize,
+        skin: &LaneSkin,
+        canvas: &mut dyn LaneCanvas,
+    );
 }
 
 /// リプレイの保存状態
@@ -262,6 +275,22 @@ pub trait ResultView {
     }
     fn gauge_type(&self) -> i32;
     fn display_gauge_value(&self, main: &MainContext) -> f32;
+    /// 表示するスコアのルールのゲージ
+    fn display_gauge<'a>(&'a self, main: &'a MainContext) -> Option<&'a GrooveGauge> {
+        main.resource.groove_gauge.as_ref()
+    }
+    /// 演奏が終わったときのゲージ。コースでは最後の曲のもの
+    fn final_gauge_value(&self, main: &MainContext) -> f32 {
+        self.display_gauge_value(main)
+    }
+    /// 時間の付いたゲージの推移。無ければ `None`
+    fn display_gauge_history(&self) -> Option<&GaugeHistory> {
+        None
+    }
+    /// 表示中のルールの判定の幅。測っていなければ `None`
+    fn display_timing_judge_area(&self, _main: &MainContext) -> Option<[[i32; 2]; 5]> {
+        None
+    }
     fn replay_status(&self, index: usize) -> Option<ReplayStatus>;
     fn save_replay(&mut self, main: &mut MainContext, index: usize);
 

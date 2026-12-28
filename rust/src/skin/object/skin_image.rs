@@ -1,4 +1,4 @@
-use super::{Canvas, Frame, Placement, SkinObject, SkinSource};
+use super::{Canvas, Frame, Placement, SkinObject, SkinSource, placed};
 use crate::graphics::{Rectangle, Shader, TextureRegion};
 use crate::main_state::{StateMut, StateRef};
 use crate::skin::property::IntegerProperty;
@@ -81,13 +81,7 @@ impl SkinImage {
 }
 
 impl SkinObject for SkinImage {
-    fn placement(&self) -> &Placement {
-        &self.placement
-    }
-
-    fn placement_mut(&mut self) -> &mut Placement {
-        &mut self.placement
-    }
+    placed!();
 
     fn validate(&mut self) -> bool {
         for source in &mut self.sources {

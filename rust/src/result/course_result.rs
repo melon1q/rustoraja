@@ -322,6 +322,10 @@ impl ResultView for CourseResult {
         final_gauge(main.resource.gauge.as_ref(), self.base.gauge_type)
     }
 
+    fn final_gauge_value(&self, main: &MainContext) -> f32 {
+        final_gauge(main.resource.course_gauges.last(), self.base.gauge_type)
+    }
+
     fn replay_status(&self, index: usize) -> Option<ReplayStatus> {
         self.base.replays.get(index).copied()
     }

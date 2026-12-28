@@ -538,6 +538,22 @@ impl Placement {
         canvas.draw(&image, nudged(area), rotation, &paint);
     }
 
+    /// 引き伸ばし方と角度を使わずに描く
+    pub fn draw_plain(
+        &self,
+        canvas: &mut dyn Canvas,
+        image: &TextureRegion,
+        area: Rectangle,
+        color: Color,
+    ) {
+        let paint = Paint {
+            color,
+            shader: Shader::Normal,
+            ..self.paint()
+        };
+        canvas.draw(image, nudged(area), None, &paint);
+    }
+
     /// クリックを受け取ったか
     pub fn press(&self, state: &mut StateMut, button: i32, x: i32, y: i32) -> bool {
         let Some(click) = &self.click else {

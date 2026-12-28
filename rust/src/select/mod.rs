@@ -16,6 +16,7 @@ pub mod score_data_cache;
 mod select_input;
 mod selection_graph_loader;
 mod selection_images;
+mod skin_distribution_graph;
 
 pub use bar_manager::BarManager;
 pub use bar_sorter::BarSorter;
@@ -31,3 +32,4 @@ pub use score_data_cache::ScoreDataCache;
 pub use select_input::BarScroll;
 pub use selection_graph_loader::SelectionGraphLoader;
 pub use selection_images::SelectionImages;
+pub use skin_distribution_graph::{DistributionKind, SkinDistributionGraph};

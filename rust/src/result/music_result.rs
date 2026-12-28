@@ -145,20 +145,9 @@ impl MusicResult {
         secondary.unwrap_or(self.selection.effective)
     }
 
-    /// 表示中のルールのゲージの推移。演奏したルールなら `None`
-    pub fn display_gauge_history(&self) -> Option<&GaugeHistory> {
-        self.secondary()?.gauge_history()
-    }
-
     fn gauge_samples<'a>(&'a self, main: &'a MainContext) -> Option<&'a GaugeLog> {
         let history = self.display_gauge_history().map(|history| &history.values);
         history.or(main.resource.gauge.as_ref())
-    }
-
-    /// 表示中のルールの判定の幅。測っていなければ `None`
-    pub fn display_timing_judge_area(&self, main: &MainContext) -> Option<[[i32; 2]; 5]> {
-        let timing = main.resource.scoring_timing(self.rule());
-        timing.map(|timing| timing.judge_area)
     }
 
     fn prepare_score_display(&mut self, main: &MainContext) {
@@ -917,6 +906,20 @@ impl ResultView for MusicResult {
 
     fn display_gauge_value(&self, main: &MainContext) -> f32 {
         final_gauge(self.gauge_samples(main), self.gauge_type() as usize)
+    }
+
+    fn display_gauge<'a>(&'a self, main: &'a MainContext) -> Option<&'a GrooveGauge> {
+        let history = self.display_gauge_history().map(|history| &history.gauge);
+        history.or(main.resource.groove_gauge.as_ref())
+    }
+
+    fn display_gauge_history(&self) -> Option<&GaugeHistory> {
+        self.secondary()?.gauge_history()
+    }
+
+    fn display_timing_judge_area(&self, main: &MainContext) -> Option<[[i32; 2]; 5]> {
+        let timing = main.resource.scoring_timing(self.rule());
+        timing.map(|timing| timing.judge_area)
     }
 
     fn replay_status(&self, index: usize) -> Option<ReplayStatus> {

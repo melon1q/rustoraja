@@ -1,5 +1,7 @@
 use super::number_images::NumberImages;
-use super::{Align, Animation, Canvas, Digits, FloatFormatter, Placement, SkinObject, SkinOffset};
+use super::{
+    Align, Animation, Canvas, Digits, FloatFormatter, Placement, SkinObject, SkinOffset, placed,
+};
 use crate::main_state::{StateMut, StateRef};
 use crate::skin::property::FloatProperty;
 
@@ -92,13 +94,7 @@ impl SkinFloat {
 }
 
 impl SkinObject for SkinFloat {
-    fn placement(&self) -> &Placement {
-        &self.placement
-    }
-
-    fn placement_mut(&mut self) -> &mut Placement {
-        &mut self.placement
-    }
+    placed!();
 
     fn set_scale(&mut self, x: f32, _y: f32) {
         self.shown.space_scale = x;

@@ -1,6 +1,7 @@
 //! スキン
 
 mod custom_objects;
+pub mod graph;
 pub mod object;
 pub mod property;
 #[allow(clippy::module_inception)]
@@ -12,6 +13,7 @@ pub mod skin_header;
 pub mod skin_property;
 pub mod skin_property_mapper;
 mod skin_type;
+pub mod text;
 
 pub use custom_objects::{CustomEvent, CustomTimer};
 pub use object::FloatFormatter;

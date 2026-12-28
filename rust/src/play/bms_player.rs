@@ -3,12 +3,14 @@ use std::sync::Arc;
 use super::control_input_processor::{ControlContext, ControlInputProcessor};
 use super::judge_manager::{JudgeContext, JudgeManager, JudgeSettings, PlayEnd};
 use super::key_sound_processor::{BackgroundPlayer, PlayClock};
+use super::lane_renderer::LaneFrame;
 use super::play_setup::{PlaySetup, TIME_MARGIN};
 use super::play_sounds::{JudgeEvent, JudgeEvents, play_event};
 use super::{
     AngolmoisChartError, GrooveGauge, JudgeAlgorithm, KeyBeamProcessor, KeyDensityRegistry,
-    KeyPressLog, KeyPressStats, LaneProperty, LaneRenderer, PlayTimeTracker, PracticeConfiguration,
-    RhythmTimerProcessor, SecondaryJudgingGroup, battle_sides, notes_display_timing_auto_adjuster,
+    KeyPressLog, KeyPressStats, LaneCanvas, LaneProperty, LaneRenderer, LaneSkin,
+    NotePositionSmoother, PlayTimeTracker, PracticeConfiguration, RhythmTimerProcessor,
+    SecondaryJudgingGroup, battle_sides, notes_display_timing_auto_adjuster,
 };
 use crate::audio::{AudioBus, KeySound};
 use crate::audio_config::FrequencyType;
@@ -25,6 +27,7 @@ use crate::pattern::{
 };
 use crate::player_resource::GaugeLog;
 use crate::skin::SkinType;
+use crate::skin::object::SkinOffset;
 use crate::skin::skin_property::*;
 use crate::system_sound_manager::SoundType;
 use crate::{
@@ -96,6 +99,8 @@ pub struct BmsPlayer {
     /// 1P/2P が最後にコンボを切った時間([`TIMER_PLAY`] 基準の ms)。
     /// POOR BGA の表示時間の判定(LR2 の OPTION 247/248, 267/268)に使う
     poor_layer_times: [Option<i64>; 2],
+    /// プレイヤーごとの、ノートの位置の補正
+    note_smoothers: Vec<NotePositionSmoother>,
     previous_time: i64,
     /// 途中から始めるときの、始める時間(ms)
     start_offset: i64,
@@ -341,6 +346,7 @@ impl BmsPlayer {
             play_speed: 100,
             replay_configs: [None, None],
             poor_layer_times: [None; 2],
+            note_smoothers: Vec::new(),
             previous_time: 0,
             start_offset: 0,
             start_pressed_time: 0,
@@ -1271,6 +1277,30 @@ impl Screen for BmsPlayer {
     }
 }
 
+impl BmsPlayer {
+    /// ノートの位置をなめらかにする補正(us)
+    fn note_time_offset(&mut self, main: &MainContext, side: usize, chart_time: i64) -> i64 {
+        if !main.config.note_position_smoothing {
+            return 0;
+        }
+        self.note_smoothers
+            .resize_with(self.note_smoothers.len().max(side + 1), Default::default);
+        let smoother = &mut self.note_smoothers[side];
+        let origin = main.timer.get(TIMER_PLAY);
+        let Some(origin) = origin.filter(|_| self.state == PlayState::Play) else {
+            smoother.reset();
+            return 0;
+        };
+        let origin = origin * 1000;
+        if main.config.vsync {
+            smoother.sample(chart_time, origin, main.refresh_rate)
+        } else {
+            let now = main.timer.now_micro_time();
+            smoother.sample_capped(chart_time, origin, main.config.max_frame_per_second, now)
+        }
+    }
+}
+
 impl PlayView for BmsPlayer {
     fn parts(&self) -> Option<PlayParts<'_>> {
         let stage = self.stage.as_ref()?;
@@ -1330,5 +1360,69 @@ impl PlayView for BmsPlayer {
             return false;
         };
         (start..start + i64::from(main.player.misslayer_duration)).contains(&now)
+    }
+
+    fn model(&self) -> Option<&BmsModel> {
+        Some(&self.setup.as_ref()?.model)
+    }
+
+    fn chart_time(&self, main: &MainContext, time: i64) -> i64 {
+        if self.state == PlayState::Practice {
+            return self.practice.property.starttime.into();
+        }
+        let start = [TIMER_PLAY, TIMER_CHART_PREVIEW]
+            .into_iter()
+            .find_map(|timer| main.timer.get(timer));
+        start.map_or(0, |start| time - start) + i64::from(main.player.judgetiming)
+    }
+
+    fn draw_lanes(
+        &mut self,
+        main: &mut MainContext,
+        side: usize,
+        skin: &LaneSkin,
+        canvas: &mut dyn LaneCanvas,
+    ) {
+        let time = self.chart_time(main, skin.time);
+        let note_time_offset = self.note_time_offset(main, side, time * 1000);
+        let is_battle = PlayView::is_battle(self);
+        let (Some(setup), Some(stage)) = (&self.setup, &mut self.stage) else {
+            return;
+        };
+        let Some(lanes) = stage.lanes.get_mut(side) else {
+            return;
+        };
+        let frame = LaneFrame {
+            model: &setup.model,
+            time,
+            practice: self.state == PlayState::Practice,
+            note_time_offset,
+            since_quarter_note: main.timer.now_time() - stage.rhythm.now_quarter_note_time(),
+            lanes: skin.lanes,
+            first_lane: skin.first_lane,
+            offset: skin.offset,
+            offset_center: skin.offset_center,
+            note_expansion_rate: skin.note_expansion_rate,
+        };
+        let moved = lanes.draw(canvas, &frame, &main.player, &stage.judge);
+        let mut set = |id: i32, change: &dyn Fn(&mut SkinOffset)| {
+            main.offsets
+                .get_mut(id as usize)
+                .into_iter()
+                .for_each(change);
+        };
+        let lane_cover = |offset: &mut SkinOffset| offset.y = moved.lane_cover;
+        if side == 0 {
+            set(OFFSET_LIFT, &|offset| offset.y = moved.lift);
+            set(OFFSET_LANECOVER, &lane_cover);
+            let height = skin.lanes.first().map_or(0.0, |lane| lane.region.height);
+            set(OFFSET_HIDDEN_COVER, &|offset| match moved.hidden {
+                Some(hidden) => (offset.a, offset.y) = (0.0, hidden * height),
+                None => offset.a = -255.0,
+            });
+        }
+        if side == 1 || !is_battle {
+            set(OFFSET_LANECOVER_2P, &lane_cover);
+        }
     }
 }

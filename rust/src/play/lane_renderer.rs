@@ -3,6 +3,7 @@
 use super::judge_property::{JudgeWindow, NoteType};
 use super::{NotePositionSmoother, NoteVisibility};
 use crate::bms::model::{BmsModel, LongNoteType, Note, NoteId, TimeLine};
+pub use crate::graphics::Rectangle as Area;
 use crate::java_hash::{hash_f64, sort_as_hash_map};
 use crate::java_math::round_half_up;
 use crate::{PlayConfig, PlayerConfig};
@@ -11,14 +12,6 @@ use crate::{PlayConfig, PlayerConfig};
 const EXPANSION_TIME: f32 = 9.0;
 /// 最大拡大から通常サイズに戻るまでの時間(ms)
 const CONTRACTION_TIME: f32 = 150.0;
-
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Area {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
 
 /// スキンのレーン
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -119,6 +112,18 @@ pub struct LaneFrame<'a> {
     /// 大きさの補正の基準。1から9はテンキーの位置
     pub offset_center: usize,
     /// 4分のタイミングでのノートの拡大率(%)。横, 縦
+    pub note_expansion_rate: [i32; 2],
+}
+
+/// 描くレーンの、スキンの設定。項目は [`LaneFrame`] と同じ
+#[derive(Debug, Clone, Copy)]
+pub struct LaneSkin<'a> {
+    /// 画面の時間(ms)
+    pub time: i64,
+    pub first_lane: usize,
+    pub lanes: &'a [SkinLane],
+    pub offset: Area,
+    pub offset_center: usize,
     pub note_expansion_rate: [i32; 2],
 }
 
@@ -386,7 +391,7 @@ impl LaneRenderer {
     /// 1人分のレーンを描く
     pub fn draw(
         &mut self,
-        canvas: &mut impl LaneCanvas,
+        canvas: &mut (impl LaneCanvas + ?Sized),
         frame: &LaneFrame,
         config: &PlayerConfig,
         judge: &impl LaneJudge,
@@ -527,7 +532,7 @@ impl Constant {
     }
 }
 
-struct Pass<'a, C, J> {
+struct Pass<'a, C: ?Sized, J> {
     canvas: &'a mut C,
     frame: &'a LaneFrame<'a>,
     config: &'a PlayerConfig,
@@ -543,7 +548,7 @@ struct Pass<'a, C, J> {
     constant: Option<Constant>,
 }
 
-impl<'a, C: LaneCanvas, J: LaneJudge> Pass<'a, C, J> {
+impl<'a, C: LaneCanvas + ?Sized, J: LaneJudge> Pass<'a, C, J> {
     fn note(&self, id: Option<NoteId>) -> Option<&'a Note> {
         Some(&self.frame.model.notes[id?])
     }
@@ -989,7 +994,7 @@ impl<'a, C: LaneCanvas, J: LaneJudge> Pass<'a, C, J> {
 }
 
 /// ロングノートの終点が CONSTANT で見えないか
-fn clipped_end<C, J>(pass: &Pass<C, J>, end: &Note) -> bool {
+fn clipped_end<C: ?Sized, J>(pass: &Pass<C, J>, end: &Note) -> bool {
     let constant = pass.constant.as_ref();
     constant.is_some_and(|constant| end.micro_time > constant.end)
 }

@@ -8,6 +8,7 @@ import java.util.Random;
 import bms.player.beatoraja.audio.AudioGolden;
 import bms.player.beatoraja.audio.EffectGolden;
 import bms.player.beatoraja.audio.PcmGolden;
+import bms.player.beatoraja.graphics.PixmapGolden;
 import bms.player.beatoraja.input.controller.ControllerGolden;
 import bms.player.beatoraja.input.mouse.MouseGolden;
 import bms.player.beatoraja.ir.IRDataGolden;
@@ -103,6 +104,7 @@ public final class Golden {
         write(directory, "key_press", KeyPressGolden::write);
         write(directory, "rules", RulesGolden::write);
         write(directory, "preview", PreviewGolden::write);
+        write(directory, "pixmap", PixmapGolden::write);
         write(directory, "skin", SkinGolden::write);
         write(directory, "song", SongGolden::write);
         write(directory, "song_database", SongDatabaseGolden::write);

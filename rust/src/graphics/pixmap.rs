@@ -88,14 +88,24 @@ impl Pixmap {
         }
     }
 
-    /// 重ねずに置き換える
+    fn blend_pixel(&mut self, x: i32, y: i32, color: [u8; 4]) {
+        self.set_pixel(x, y, blend(color, self.pixel(x, y)));
+    }
+
+    /// 元の画像に重ねる。横は両端の列を含めて塗るので、幅 0 でも左隣の列まで2列になる
     pub fn fill_rectangle(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
         let color = color.to_rgba8();
-        let right = x.saturating_add(width).min(self.width as i32);
+        let last = x.saturating_add(width).saturating_sub(1);
+        if last < 0 || x >= self.width as i32 {
+            return;
+        }
+        let x = x.max(0);
+        let (x, last) = (x.min(last), x.max(last));
+        let right = last.saturating_add(1).min(self.width as i32);
         let bottom = y.saturating_add(height).min(self.height as i32);
         for y in y.max(0)..bottom {
-            for x in x.max(0)..right {
-                self.set_pixel(x, y, color);
+            for x in x..right {
+                self.blend_pixel(x, y, color);
             }
         }
     }
@@ -108,7 +118,7 @@ impl Pixmap {
         let (step_x, step_y) = ((x2 - x1).signum(), (y2 - y1).signum());
         let mut error = dx + dy;
         loop {
-            self.set_pixel(x, y, color);
+            self.blend_pixel(x, y, color);
             if x == x2 && y == y2 {
                 break;
             }
@@ -121,6 +131,28 @@ impl Pixmap {
                 error += dx;
                 y += step_y;
             }
+        }
+    }
+
+    /// 枠線。角は2回重なる
+    pub fn draw_rectangle(&mut self, x: i32, y: i32, width: i32, height: i32, color: Color) {
+        self.fill_rectangle(x, y, width, 1, color);
+        self.fill_rectangle(x, y + height - 1, width, 1, color);
+        self.fill_rectangle(x, y, 1, height, color);
+        self.fill_rectangle(x + width - 1, y, 1, height, color);
+    }
+
+    /// 上の辺が水平で、`x` を頂点として下を向いた三角形
+    pub fn fill_pointer(&mut self, x: i32, height: i32, half_width: i32, color: Color) {
+        if height == 0 || half_width == 0 {
+            return;
+        }
+        let slope = half_width as f32 / height as f32;
+        for y in 0..=height {
+            let half = slope * (height - y) as f32;
+            let left = (f64::from(x as f32) + (f64::from(-half) + 0.5)) as i32;
+            let right = (f64::from(x as f32) + (f64::from(half) + 0.5)) as i32;
+            self.fill_rectangle(left, y, right - left + 1, 1, color);
         }
     }
 }
