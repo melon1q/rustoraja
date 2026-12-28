@@ -123,8 +123,13 @@ fn queued_keys(bindings: &PlayModeConfig) -> QueuedKeys {
     } else {
         Vec::new()
     };
+    // マウス皿に割り当てた鍵盤は、キーボードのキューに入れない
+    let mut keyboard = assigned(&bindings.keyboard.keys, i32::MAX);
+    if mouse.mouse_scratch_enabled {
+        keyboard.retain(|&i| mouse.keys.get(i as usize).is_none_or(|&key| key < 0));
+    }
     QueuedKeys {
-        keyboard: assigned(&bindings.keyboard.keys, i32::MAX),
+        keyboard,
         controller: event_keys(&controllers.collect::<Vec<_>>()),
         mouse_scratch,
     }
@@ -330,5 +335,25 @@ impl GameInput {
         self.reset_scroll();
         self.controls = [ControlState::default(); ControlKey::COUNT];
         self.release_analog();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lane_of_the_mouse_scratch_is_not_recorded_as_a_keyboard_lane() {
+        let mut bindings = PlayModeConfig::default();
+        bindings.keyboard.keys = vec![10, 11, 12];
+        let mouse = &mut bindings.keyboard.mouse_scratch_config;
+        mouse.keys = vec![-1, 0];
+        let keys = queued_keys(&bindings);
+        assert_eq!(keys.keyboard, [0, 1, 2]);
+        assert!(keys.mouse_scratch.is_empty());
+
+        bindings.keyboard.mouse_scratch_config.mouse_scratch_enabled = true;
+        let keys = queued_keys(&bindings);
+        assert_eq!((keys.keyboard, keys.mouse_scratch), (vec![0, 2], vec![1]));
     }
 }

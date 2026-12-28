@@ -8,6 +8,7 @@ use beatoraja::input::controller::{
 };
 use beatoraja::input::keyboard::keyboard_shortcut::{MASK_ALT, MASK_CTRL, MASK_SHIFT};
 use beatoraja::input::keyboard::{ControlKey, keys, windows_keyboard_mapping};
+use beatoraja::input::mouse::{MouseScratch, MouseScratchGeometry, WindowGeometry};
 use beatoraja::input::{ControllerState, KeyEvent, KeyStates};
 use beatoraja::play_mode_config::ControllerConfig;
 use beatoraja::{MainContext, MainStateType, PlayModeConfig};
@@ -15,6 +16,8 @@ use sdl2::JoystickSubsystem;
 use sdl2::event::Event;
 use sdl2::joystick::{HatState, Joystick};
 use sdl2::keyboard::Scancode;
+use sdl2::mouse::MouseUtil;
+use sdl2::video::Window;
 
 pub fn keycode(scancode: Scancode) -> Option<i32> {
     use Scancode::*;
@@ -92,6 +95,19 @@ fn time(main: &MainContext, age_ms: u32) -> i64 {
     main.timer.start_micro_time() + main.timer.clock_micro_time()
         - main.input.start_time
         - i64::from(age_ms.min(1000)) * 1000
+}
+
+/// The time of [`time`] in milliseconds, but from an origin that never changes.
+fn scratch_time(main: &MainContext, when: i64) -> i64 {
+    (when + main.input.start_time) / 1000
+}
+
+/// The position of the cursor in the units of the window.
+fn cursor_position() -> (i32, i32) {
+    let (mut x, mut y) = (0, 0);
+    // SDL is initialized while there is a window, and only writes to the two variables.
+    unsafe { sdl2::sys::SDL_GetGlobalMouseState(&mut x, &mut y) };
+    (x, y)
 }
 
 struct Controller {
@@ -276,19 +292,30 @@ pub struct Input {
     bindings: Option<Arc<PlayModeConfig>>,
     kind: Option<MainStateType>,
     focused: bool,
-    mouse_motion: [i64; 4],
+    mouse: Option<MouseScratch>,
+    mouse_geometry: MouseScratchGeometry,
+    /// Where the cursor was after the last sample.
+    mouse_origin: Option<(i32, i32)>,
+    /// The mouse was released, so its position is not a movement.
+    mouse_is_released: bool,
+    /// Wayland does not let a window move the cursor.
+    can_move_cursor: bool,
     midi: super::midi::Midi,
 }
 
 impl Input {
-    pub fn new(subsystem: JoystickSubsystem) -> Self {
+    pub fn new(subsystem: JoystickSubsystem, can_move_cursor: bool) -> Self {
         let mut input = Self {
             subsystem,
             controllers: Vec::new(),
             bindings: None,
             kind: None,
             focused: true,
-            mouse_motion: [i64::MIN; 4],
+            mouse: None,
+            mouse_geometry: MouseScratchGeometry::default(),
+            mouse_origin: None,
+            mouse_is_released: false,
+            can_move_cursor,
             midi: super::midi::Midi::new(),
         };
         for index in 0..input.subsystem.num_joysticks().unwrap_or(0) {
@@ -322,6 +349,21 @@ impl Input {
         }
         self.kind = Some(kind);
         self.bindings = main.input.bindings.clone();
+        if changed {
+            if let Some(old) = &self.mouse {
+                for (key, _) in old
+                    .analog_values()
+                    .filter(|&(key, _)| key < KeyStates::KEYS)
+                {
+                    main.input.set_analog(key, false, 0.0);
+                }
+            }
+            let bindings = self.bindings.as_ref();
+            self.mouse = bindings
+                .and_then(|bindings| MouseScratch::new(&bindings.keyboard.mouse_scratch_config));
+            self.mouse_origin = None;
+            self.mouse_geometry.invalidate();
+        }
         for device in &self.controllers {
             device.scratch.borrow_mut().clear();
         }
@@ -395,24 +437,23 @@ impl Input {
             main.input
                 .set_select(Some(side), accepting && down(config.select).0);
         }
-        let mouse = &keyboard.mouse_scratch_config;
-        if accepting && mouse.mouse_scratch_enabled {
-            let timeout = i64::from(mouse.mouse_scratch_time_threshold) * 1000;
-            for (index, &axis) in mouse.keys.iter().take(pressed.len()).enumerate() {
-                if let Some(last) = self.mouse_motion.get(axis as usize) {
-                    pressed[index] |= when.saturating_sub(*last) < timeout;
+        if let Some(mouse) = &self.mouse {
+            for key in mouse.pressed_keys() {
+                if let Some(pressed) = pressed.get_mut(key) {
+                    *pressed |= accepting;
                 }
             }
-            let held = |axis| {
-                self.mouse_motion
-                    .get(axis as usize)
-                    .is_some_and(|last| when.saturating_sub(*last) < timeout)
-            };
-            if held(mouse.start) {
+            if accepting && mouse.is_start_pressed() {
                 main.input.set_start(None, true);
             }
-            if held(mouse.select) {
+            if accepting && mouse.is_select_pressed() {
                 main.input.set_select(None, true);
+            }
+            for (key, value) in mouse
+                .analog_values()
+                .filter(|&(key, _)| key < pressed.len())
+            {
+                main.input.set_analog(key, accepting, value);
             }
         }
         for (key, pressed) in pressed.into_iter().enumerate() {
@@ -434,6 +475,9 @@ impl Input {
     }
 
     pub fn event(&mut self, main: &mut MainContext, event: &Event, tick: u32) {
+        // The state before the event lasted until then.
+        let age = tick.wrapping_sub(event.get_timestamp());
+        self.stop_mouse(main, time(main, age));
         let mut age = 0;
         match *event {
             Event::KeyDown {
@@ -528,20 +572,6 @@ impl Input {
                 age = tick.wrapping_sub(timestamp);
                 main.devices.cursor_delta.0 += xrel;
                 main.devices.cursor_delta.1 += yrel;
-                let when = time(main, age);
-                let mouse = { &self.bindings }
-                    .as_ref()
-                    .map(|config| &config.keyboard.mouse_scratch_config);
-                let distance = mouse.map_or(1, |mouse| mouse.mouse_scratch_distance.max(1));
-                let is_scratch = mouse.is_some_and(|mouse| mouse.mouse_scratch_enabled);
-                for (axis, displacement) in [xrel, -xrel, -yrel, yrel].into_iter().enumerate() {
-                    if displacement >= distance {
-                        self.mouse_motion[axis] = when;
-                        if is_scratch && self.focused {
-                            main.devices.just_moved_mouse_scratch.push(axis as i32);
-                        }
-                    }
-                }
             }
             Event::MouseWheel {
                 precise_x,
@@ -567,7 +597,7 @@ impl Input {
                     device.scratch.borrow_mut().clear();
                     device.just_pressed.clear();
                 }
-                self.mouse_motion.fill(i64::MIN);
+                self.release_mouse();
                 main.devices.keys.clear();
                 main.devices.buttons.fill(false);
                 main.input.release_all(time(main, 0));
@@ -606,13 +636,95 @@ impl Input {
         self.sync(main, time(main, age));
     }
 
-    pub fn end_frame(&mut self, main: &mut MainContext) {
+    fn release_mouse(&mut self) {
+        if let Some(mouse) = &mut self.mouse {
+            mouse.release();
+        }
+        self.mouse_origin = None;
+        self.mouse_geometry.invalidate();
+        self.mouse_is_released = true;
+    }
+
+    /// Releases the mouse scratch at the times it stopped before `when`.
+    fn stop_mouse(&mut self, main: &mut MainContext, when: i64) {
+        let end = scratch_time(main, when);
+        while let Some(stopped) = self.mouse.as_mut().and_then(|mouse| mouse.idle_before(end)) {
+            self.sync(main, stopped * 1000 - main.input.start_time);
+        }
+    }
+
+    /// Reads how far the mouse scratch moved, once per frame after the events, and puts the
+    /// cursor back to the center so that it never reaches the edge of the screen.
+    fn sample_mouse(&mut self, main: &mut MainContext, window: &Window, util: &MouseUtil) {
+        if self.mouse.is_none() {
+            return;
+        }
+        let is_focused = self.focused && window.has_input_focus() && !window.is_minimized();
+        if !is_focused || main.skin.is_editing_text || main.devices.is_overlay {
+            self.release_mouse();
+            return;
+        }
+        let ((width, height), buffer, origin) =
+            (window.size(), window.drawable_size(), window.position());
+        let is_stable = self.mouse_geometry.sample(WindowGeometry {
+            handle: window.id().into(),
+            fullscreen_monitor: window.fullscreen_state() as i64,
+            width: width as i32,
+            height: height as i32,
+            buffer_width: buffer.0 as i32,
+            buffer_height: buffer.1 as i32,
+            window_x: origin.0,
+            window_y: origin.1,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            focused: is_focused,
+            iconified: false,
+        });
+        let position = cursor_position();
+        let motion = match self.mouse_origin {
+            Some((x, y)) if is_stable => (position.0 - x, position.1 - y),
+            _ => (0, 0),
+        };
+        // The events also contain the way back to the center.
+        main.devices.cursor_delta = motion;
+
+        let when = time(main, 0);
+        self.stop_mouse(main, when);
+        let now = scratch_time(main, when);
+        if let Some(mouse) = &mut self.mouse {
+            let old = mouse.active();
+            if mouse.advance(now, motion) {
+                let started = (0..).zip(old.into_iter().zip(mouse.active()));
+                let started = started.filter(|(_, (old, new))| !old && *new);
+                let started = started.map(|(input, _)| input);
+                main.devices.just_moved_mouse_scratch.extend(started);
+            }
+        }
+        self.sync(main, when);
+        if std::mem::take(&mut self.mouse_is_released) {
+            for (key, _) in self.mouse.iter().flat_map(MouseScratch::analog_values) {
+                if key < KeyStates::KEYS {
+                    main.input.reset_analog(key, main.now);
+                }
+            }
+        }
+
+        self.mouse_origin = Some(position);
+        if self.can_move_cursor {
+            util.warp_mouse_in_window(window, width as i32 / 2, height as i32 / 2);
+            // The cursor may end up beside the center on a scaled desktop.
+            self.mouse_origin = Some(cursor_position());
+        }
+    }
+
+    pub fn end_frame(&mut self, main: &mut MainContext, window: &Window, util: &MouseUtil) {
         while let Some(age) = self.midi.next() {
             self.sync(main, time(main, age));
         }
         if !self.focused {
             self.midi.clear();
         }
+        self.sample_mouse(main, window, util);
         self.sync(main, time(main, 0));
         self.update_presses();
         let is_focused = self.focused;

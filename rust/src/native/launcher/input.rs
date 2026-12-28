@@ -1,5 +1,5 @@
 use beatoraja::input::keyboard::keys;
-use beatoraja::play_mode_config::{ControllerConfig, KeyboardConfig};
+use beatoraja::play_mode_config::{ControllerConfig, KeyboardConfig, MouseScratchConfig};
 use beatoraja::{PlayModeConfig, PlaySide, PlayerConfig};
 use sdl2::keyboard::Scancode;
 
@@ -102,7 +102,16 @@ impl Launcher {
         let range =
             PlayModeConfig::MOUSE_SCRATCH_DISTANCE_MIN..=PlayModeConfig::MOUSE_SCRATCH_DISTANCE_MAX;
         ui.int("Distance", &mut mouse.mouse_scratch_distance, range, 1);
+        let versions = [
+            (MouseScratchConfig::MOUSE_SCRATCH_VER_2, "Ver. 2 (Newest)"),
+            (MouseScratchConfig::MOUSE_SCRATCH_VER_1, "Ver. 1 (~0.8.3)"),
+        ];
+        ui.choice("Algorithm", &mut mouse.mouse_scratch_mode, &versions);
         ui.enabled = true;
+        ui.note(
+            "While this is on, the game keeps the cursor at the center of its window.",
+            NOTE,
+        );
     }
 
     fn key_bindings(&mut self, ui: &mut Ui<'_, '_>) {

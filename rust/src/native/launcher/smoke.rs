@@ -187,6 +187,12 @@ impl Smoke<'_> {
 
     fn use_keys_and_skins(&mut self) -> Result<(), String> {
         self.open(Page::Input);
+        // Showing the pages has scrolled down.
+        self.frame(Input {
+            mouse: (SIZE.0 as f32 / 2.0, SIZE.1 as f32 / 2.0),
+            wheel: 100.0,
+            ..Input::default()
+        });
         self.click(266.0, 243.0);
         expect(self.launcher.capture.is_some(), "waiting for a key")?;
         self.show("used-key")?;

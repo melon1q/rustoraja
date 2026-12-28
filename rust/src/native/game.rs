@@ -120,6 +120,9 @@ const SMOKE_SCREENS: [MainStateType; 4] = [
 ];
 const SMOKE_FRAMES: usize = 12;
 
+/// How long the cursor stays visible during a play without moving.
+const CURSOR_TIME: Duration = Duration::from_secs(5);
+
 fn button_id(button: MouseButton) -> Option<usize> {
     Some(match button {
         MouseButton::Left => 0,
@@ -619,7 +622,10 @@ pub fn run(
         Box::new(KeyConfiguration::new()),
         Box::new(SkinConfiguration::new()),
     ];
-    let mut input = Input::new(sdl.joystick()?);
+    let can_move_cursor = video.current_video_driver() != "wayland";
+    let mut input = Input::new(sdl.joystick()?, can_move_cursor);
+    let mouse = sdl.mouse();
+    let mut mouse_moved = Instant::now();
     let mut events = sdl.event_pump()?;
     let timer = sdl.timer()?;
     let start = Instant::now();
@@ -646,7 +652,17 @@ pub fn run(
             controller.host.event(&event, &mut controller.main);
             input.event(&mut controller.main, &event, timer.ticks());
         }
-        input.end_frame(&mut controller.main);
+        let window = controller.host.renderer.canvas.window();
+        input.end_frame(&mut controller.main, window, &mouse);
+        let devices = &controller.main.devices;
+        let is_playing = controller.current_kind() == Some(MainStateType::Play);
+        if !is_playing || devices.is_overlay || devices.cursor_delta != (0, 0) {
+            mouse_moved = Instant::now();
+        }
+        let shows_cursor = mouse_moved.elapsed() <= CURSOR_TIME;
+        if mouse.is_cursor_showing() != shows_cursor {
+            mouse.show_cursor(shows_cursor);
+        }
         controller.frame(start_millis + start.elapsed().as_millis() as i64);
         if controller.host.screenshot_taken {
             controller.host.screenshot_taken = false;
