@@ -316,7 +316,7 @@ fn is_playable(state: StateRef, _: i32) -> bool {
 fn compares_rival(state: StateRef, expected: i32) -> bool {
     let select = state.screen.select();
     select.is_some_and(|select| {
-        (select.rival().is_some() && select.can_compare_rival()) == (expected != 0)
+        (select.rival().is_some() && select.can_compare_rival(state.main)) == (expected != 0)
     })
 }
 

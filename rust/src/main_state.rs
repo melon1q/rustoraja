@@ -46,6 +46,35 @@ pub trait Screen {
     /// 画面ごとに決まっているイベントと、スキンが定義したイベント
     fn execute_event(&mut self, _main: &mut MainContext, _id: i32, _arg1: i32, _arg2: i32) {}
 
+    /// 画面が使うスキンの種類
+    fn skin_type(&self, _main: &MainContext) -> Option<SkinType> {
+        None
+    }
+
+    /// 画面に入る。スキンはこの後に読み込む
+    fn create(&mut self, _main: &mut MainContext) {}
+
+    /// スキンを読み込んだ後、描画を始める前
+    fn prepare(&mut self, _main: &mut MainContext) {}
+
+    /// フレームごとに状態を進める
+    fn render(&mut self, _main: &mut MainContext) {}
+
+    /// フレームごとに入力を処理する
+    fn input(&mut self, _main: &mut MainContext) {}
+
+    /// スキンが処理しなかったマウスの操作。`is_on_timer` は、指定したタイマーで表示中の画像の上か
+    fn mouse_pressed_outside(
+        &mut self,
+        _main: &mut MainContext,
+        _button: i32,
+        _is_on_timer: &dyn Fn(i32) -> bool,
+    ) {
+    }
+
+    /// 画面を離れる
+    fn shutdown(&mut self, _main: &mut MainContext) {}
+
     fn select(&self) -> Option<&dyn SelectView> {
         None
     }
@@ -105,27 +134,27 @@ pub trait SelectView {
     /// 選択中のリプレイ。無ければ `None`
     fn selected_replay(&self) -> Option<usize>;
     fn rival(&self) -> Option<&PlayerInformation>;
-    fn can_compare_rival(&self) -> bool;
+    fn can_compare_rival(&self, main: &MainContext) -> bool;
     /// `None` でライバルを外す。番号はライバルの一覧の添字
     fn set_rival(&mut self, main: &mut MainContext, rival: Option<usize>);
     /// 選択中のライバルの、一覧の中の番号
     fn rival_index(&self) -> Option<usize>;
 
     fn has_constraint(&self, constraint: CourseDataConstraint) -> bool;
-    fn scoring_info(&self) -> Option<ScoringInfo>;
+    fn scoring_info(&self, main: &MainContext) -> Option<ScoringInfo>;
     /// 選択中の譜面のスコア計算。`is_configured` なら設定された値
-    fn primary_scoring_rule(&self, is_configured: bool) -> Option<SecondaryScoringRule>;
-    /// 選択中のバーのプレイ設定。`side` は BATTLE の 2P なら 1。対象のモードが無ければ `None`
-    fn selected_mode(&self) -> Option<Mode>;
+    fn primary_scoring_rule(
+        &self,
+        main: &MainContext,
+        is_configured: bool,
+    ) -> Option<SecondaryScoringRule>;
+    /// 選択中のバーのプレイ設定。`side` は BATTLE の 2P なら 1。モードの違う曲を含むコースなら `None`
     fn play_config<'a>(&self, player: &'a PlayerConfig, side: usize) -> Option<&'a PlayConfig>;
     fn play_config_mut<'a>(
         &self,
         player: &'a mut PlayerConfig,
         side: usize,
     ) -> Option<&'a mut PlayConfig>;
-    /// 並び順の番号
-    fn sort(&self) -> i32;
-
     /// 今のフォルダを読み直す
     fn update_bars(&mut self, main: &mut MainContext);
     /// 選択中の曲かフォルダを開く
@@ -428,7 +457,7 @@ impl<'a> StateRef<'a> {
     /// 比べる相手のスコアを表示できるか
     pub fn is_target_available(&self) -> bool {
         if let Some(select) = self.screen.select() {
-            return select.rival().is_some() && select.can_compare_rival();
+            return select.rival().is_some() && select.can_compare_rival(self.main);
         }
         self.main.resource.target_score.is_some()
             && !self

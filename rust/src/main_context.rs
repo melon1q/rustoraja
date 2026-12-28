@@ -4,10 +4,11 @@ use std::sync::Arc;
 use chrono::{DateTime, Local, TimeZone};
 
 use crate::audio::AudioDriver;
-use crate::download::SongDownloadService;
+use crate::download::{DownloadRequest, SongDownloadService, SubmitResult};
 use crate::graphics::Color;
 use crate::input::GameInput;
-use crate::ir::IrStatus;
+use crate::ir::{IrStatus, RankingDataCache, SharedRanking};
+use crate::java_random::JavaRandom;
 use crate::message_queue::{MessageQueue, MessageScope};
 use crate::play::TargetProperty;
 use crate::player_resource::ResourceEnvironment;
@@ -33,6 +34,14 @@ pub enum Request {
     UpdateTable(Arc<Bar>),
     OpenUri(String),
     OpenPath(PathBuf),
+    /// クリップボードにコピーし、できたらメッセージを出す
+    CopyText {
+        text: String,
+        message: String,
+    },
+    /// 検索する文字を入力してもらう
+    OpenSearchInput,
+    Exit,
     /// 難易度の評価を IR に送る
     SyncReviewLevel {
         sha256: String,
@@ -41,11 +50,19 @@ pub enum Request {
     },
 }
 
-/// 表示中のスキンの名前と作者
+/// 画面から見える、表示中のスキンの状態
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SkinCredit {
-    pub name: String,
-    pub author: String,
+pub struct SkinState {
+    /// 名前と作者。スキンがなければ `None`
+    pub credit: Option<(String, String)>,
+    /// 入力を受け付けるまでの時間(ms)
+    pub input: i64,
+    /// シーンの時間(ms)
+    pub scene: i64,
+    /// フェードアウトの時間(ms)
+    pub fadeout: i64,
+    /// スキンの文字を編集中か
+    pub is_editing_text: bool,
 }
 
 /// 全ての画面が共有するもの
@@ -66,7 +83,9 @@ pub struct MainContext {
     pub targets: Vec<String>,
     /// スキンが動かせる位置。添字はオフセットの ID
     pub offsets: Vec<SkinOffset>,
-    pub skin: Option<SkinCredit>,
+    pub skin: SkinState,
+    pub rankings: RankingDataCache<SharedRanking>,
+    pub random: JavaRandom,
     pub fps: i32,
     /// 起動した時刻(ミリ秒)
     pub boot_time: i64,
@@ -106,7 +125,9 @@ impl MainContext {
             download: None,
             targets: Vec::new(),
             offsets: vec![SkinOffset::default(); skin_property::OFFSET_MAX as usize + 1],
-            skin: None,
+            skin: SkinState::default(),
+            rankings: RankingDataCache::default(),
+            random: JavaRandom::from_entropy(),
             fps: 0,
             boot_time: parts.now,
             now: parts.now,
@@ -166,6 +187,22 @@ impl MainContext {
 
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.requests)
+    }
+
+    /// 楽曲を外部ダウンローダーへ要求する。ダウンローダーを使えなければ `false`
+    pub fn request_song_download(&self, song: &SongData, table_url: Option<&str>) -> bool {
+        let Some(download) = &self.download else {
+            return false;
+        };
+        let Some(request) = DownloadRequest::new(song, table_url) else {
+            return false;
+        };
+        let message = format!("download requested: {}", request.display_name());
+        let result = download.submit(request);
+        if result == SubmitResult::Queued {
+            self.show_message(message, 3000, Color::LIME, MessageScope::MusicSelect);
+        }
+        result != SubmitResult::Unavailable
     }
 
     /// ターゲットの表示名

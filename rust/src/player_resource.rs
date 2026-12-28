@@ -8,7 +8,7 @@ use std::thread;
 use crate::bms::model::{
     BmsModel, ChartInformation, ChartSource, Mode, NoteKind, bms_model_utils, decoder_for,
 };
-use crate::ir::RankingData;
+use crate::ir::SharedRanking;
 use crate::play::judge_manager::TimingData;
 use crate::play::{
     BmsPlayerRule, ChartParameters, GrooveGauge, JudgeAlgorithm, PrimaryScoringSelection,
@@ -163,7 +163,7 @@ pub struct PlayerResource {
     /// ターゲットスコア
     pub target_score: Option<ScoreData>,
     /// ランキングデータ
-    pub ranking: Option<Arc<RankingData>>,
+    pub ranking: Option<SharedRanking>,
     /// スコア更新するかどうか
     pub updates_score: bool,
     scoring_eligibility: HashMap<SecondaryScoringRule, ScoringEligibility>,

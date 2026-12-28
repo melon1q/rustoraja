@@ -470,7 +470,7 @@ fn scoring_rule(state: StateRef, is_configured: i32) -> String {
     let rule = match state.kind() {
         MainStateType::MusicSelect => {
             let select = state.screen.select();
-            select.and_then(|select| select.primary_scoring_rule(is_configured))
+            select.and_then(|select| select.primary_scoring_rule(state.main, is_configured))
         }
         MainStateType::Play | MainStateType::Result | MainStateType::CourseResult => {
             let resource = &state.main.resource;
@@ -493,7 +493,9 @@ fn scoring_rule(state: StateRef, is_configured: i32) -> String {
 fn rival_name(state: StateRef, _: i32) -> String {
     let resource = &state.main.resource;
     if let Some(select) = state.screen.select() {
-        let rival = select.rival().filter(|_| select.can_compare_rival());
+        let rival = select
+            .rival()
+            .filter(|_| select.can_compare_rival(state.main));
         return rival
             .and_then(|rival| rival.name.clone())
             .unwrap_or_default();
@@ -518,8 +520,8 @@ fn skin_credit(state: StateRef, field: i32) -> String {
     let credit = match state.screen.skin_config() {
         Some(screen) => screen.selected_skin(),
         None => {
-            let skin = state.main.skin.as_ref();
-            skin.map(|skin| (skin.name.as_str(), skin.author.as_str()))
+            let credit = state.main.skin.credit.as_ref();
+            credit.map(|(name, author)| (name.as_str(), author.as_str()))
         }
     };
     let (name, author) = credit.unwrap_or_default();
@@ -638,7 +640,7 @@ const ENTRIES: &[Entry<String>] = &[
         };
         let id = &state.main.player.targetid;
         let is_other_player = id.starts_with("IR_") || id.starts_with("RIVAL_");
-        if is_other_player && !select.can_compare_rival() {
+        if is_other_player && !select.can_compare_rival(state.main) {
             return String::new();
         }
         state.main.target_name(id)

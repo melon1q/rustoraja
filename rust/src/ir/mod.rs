@@ -14,6 +14,7 @@ pub mod ranking_data;
 mod ranking_data_cache;
 mod response;
 mod review;
+mod shared_ranking;
 mod values;
 
 pub use data::{
@@ -29,4 +30,5 @@ pub use ranking_data::RankingData;
 pub use ranking_data_cache::RankingDataCache;
 pub use response::{IrError, IrResult};
 pub use review::{InvalidReview, IrReview, IrReviewState};
+pub use shared_ranking::SharedRanking;
 pub use values::{IrAccount, IrPlayerData, IrVersionInfo};

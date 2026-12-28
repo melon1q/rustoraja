@@ -89,7 +89,13 @@ impl PlayModeConfig {
         }
     }
 
-    pub fn battle_2p_playconfig(&mut self) -> &mut PlayConfig {
+    pub fn battle_2p_playconfig(&self) -> &PlayConfig {
+        self.battle_2p_playconfig
+            .as_ref()
+            .unwrap_or(&self.playconfig)
+    }
+
+    pub fn battle_2p_playconfig_mut(&mut self) -> &mut PlayConfig {
         self.battle_2p_playconfig
             .get_or_insert_with(|| self.playconfig.clone())
     }

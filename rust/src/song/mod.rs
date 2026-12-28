@@ -28,7 +28,7 @@ pub use folder_data::FolderData;
 pub use folder_lookup::FolderLookup;
 pub use resource_backfill::{BackfillProgress, ResourceBackfill};
 pub use resource_check::ResourceCheck;
-pub use song_data::SongData;
+pub use song_data::{SelectionGraph, SongData};
 pub use song_database_accessor::SongDatabaseAccessor;
 pub use song_information::{ChartTooLong, SongInformation};
 pub use song_information_accessor::SongInformationAccessor;

@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use super::KeyStates;
 use super::controller::compute_analog_diff;
-use super::keyboard::ControlKey;
+use super::keyboard::{ControlKey, ShortcutInput};
+use crate::PlayModeConfig;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct AnalogKey {
@@ -16,6 +19,8 @@ struct ControlState {
     pressed: bool,
     /// 押したことをまだ処理していない
     is_new: bool,
+    /// 押したときの修飾キー
+    modifiers: i32,
 }
 
 /// START または SELECT の状態
@@ -43,6 +48,11 @@ impl SharedButton {
 #[derive(Debug, Clone)]
 pub struct GameInput {
     pub keys: KeyStates,
+    pub shortcuts: ShortcutInput,
+    /// 機器のキーと鍵盤の対応。機器はこれが置き換わったら設定し直す
+    pub bindings: Option<Arc<PlayModeConfig>>,
+    /// 押されている修飾キー
+    pub modifiers: i32,
     /// アナログ入力のままスクロールに使うか
     pub analog_scroll: bool,
     analog: [AnalogKey; KeyStates::KEYS],
@@ -56,6 +66,9 @@ impl Default for GameInput {
     fn default() -> Self {
         Self {
             keys: KeyStates::new(),
+            shortcuts: ShortcutInput::default(),
+            bindings: None,
+            modifiers: 0,
             analog_scroll: true,
             analog: [AnalogKey::default(); KeyStates::KEYS],
             controls: [ControlState::default(); ControlKey::COUNT],
@@ -106,6 +119,7 @@ impl GameInput {
             *state = ControlState {
                 pressed,
                 is_new: true,
+                modifiers: self.modifiers,
             };
         }
     }
@@ -118,6 +132,11 @@ impl GameInput {
     pub fn take_control_press(&mut self, key: ControlKey) -> bool {
         let state = &mut self.controls[key.id()];
         state.pressed && std::mem::take(&mut state.is_new)
+    }
+
+    /// 修飾キーを押しながらの操作
+    pub fn take_control_press_with(&mut self, key: ControlKey, modifiers: i32) -> bool {
+        self.controls[key.id()].modifiers & modifiers == modifiers && self.take_control_press(key)
     }
 
     /// `side`: コントローラーなら、1P側(0)か2P側(1)
@@ -168,16 +187,27 @@ impl GameInput {
         self.scroll = (0.0, 0.0);
     }
 
+    /// Change menu bindings at a polling boundary; a held button is not a new menu press.
+    pub fn reset(&mut self) {
+        self.keys.reset();
+        self.reset_start_select();
+        self.release_analog();
+    }
+
+    fn release_analog(&mut self) {
+        for analog in &mut self.analog {
+            analog.is_analog = false;
+            analog.value = 0.0;
+            analog.last_value = 0.0;
+        }
+    }
+
     /// ウィンドウが入力を受け取らなくなったとき、全てを離した状態にする
     pub fn release_all(&mut self, time: i64) {
         self.keys.release_all(time);
         self.reset_start_select();
         self.reset_scroll();
         self.controls = [ControlState::default(); ControlKey::COUNT];
-        for analog in &mut self.analog {
-            analog.is_analog = false;
-            analog.value = 0.0;
-            analog.last_value = 0.0;
-        }
+        self.release_analog();
     }
 }

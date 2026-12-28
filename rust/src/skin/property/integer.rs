@@ -448,7 +448,7 @@ fn total_notes(state: StateRef, _: i32) -> Value {
     }
     let resource = &state.main.resource;
     if let Some(select) = state.screen.select() {
-        let info = select.scoring_info().map(|info| info.notes);
+        let info = select.scoring_info(state.main).map(|info| info.notes);
         let score = || state.screen.score_data().map(|score| score.notes);
         if let Some(notes) = info.or_else(score) {
             return Some(notes);
@@ -775,7 +775,7 @@ const VALUES: &[Entry<Value>] = &[
         let info = state
             .screen
             .select()
-            .and_then(|select| select.scoring_info());
+            .and_then(|select| select.scoring_info(state.main));
         let score = || {
             state
                 .screen
@@ -1485,7 +1485,8 @@ const INDICES: &[Entry<Value>] = &[
         Some(state.main.player.mode_filter().skin_number())
     }),
     entry(12, "sort", 0, |state, _| {
-        Some(state.screen.select()?.sort())
+        state.screen.select()?;
+        Some(state.main.player.sort())
     }),
     entry(40, "gaugetype_1p", 0, |state, _| {
         if let Some(parts) = state.play_parts() {
