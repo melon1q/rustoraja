@@ -21,7 +21,7 @@ use crate::play::BmsPlayer;
 use crate::result::{CourseResult, MusicResult};
 use crate::select::bar::Bar;
 use crate::select::bar_manager::Target;
-use crate::select::{BarManager, MusicSelector};
+use crate::select::{BarManager, MusicSelector, PreviewMusicProcessor};
 use crate::skin::SkinType;
 use crate::song::song_update_task::Phase;
 use crate::song::{ResourceBackfill, SongUpdateQueue, SongUpdateTask};
@@ -147,10 +147,15 @@ impl<H: Host> MainController<H> {
             obs.inspect_err(|error| log::warn!("OBS: could not initialize connection : {error}"))
         });
         let discord = { main.config.use_discord_rpc }.then(DiscordPresence::start);
+        let mut selector = MusicSelector::new(&main, bars);
+        match PreviewMusicProcessor::new(main.audio.clone()) {
+            Ok(preview) => selector.preview = Some(Box::new(preview)),
+            Err(error) => log::warn!("プレビューを再生できません : {error}"),
+        }
         let mut controller = Self {
             review_sync: IrReviewSync::for_primary(configs, &main.ir),
             favorite_sync: IrFavoriteSync::for_primary(configs, &main.ir, Some(database)),
-            selector: MusicSelector::new(&main, bars),
+            selector,
             decide: MusicDecide::new(),
             player: BmsPlayer::new(),
             result: MusicResult::new(),

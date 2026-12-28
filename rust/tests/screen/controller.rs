@@ -13,9 +13,11 @@ use beatoraja::select::BarManager;
 use beatoraja::select::bar::DirectoryBar;
 use beatoraja::skin::SkinType;
 use beatoraja::stream::SongRequests;
+use beatoraja::system_sound_manager::SystemSoundManager;
 use beatoraja::{BmsPlayerMode, MainContext, MainStateType};
 use tempfile::TempDir;
 
+use crate::preview_music::TrackedAudio;
 use crate::world::{World, wait};
 
 #[derive(Default)]
@@ -52,7 +54,14 @@ struct Game {
 
 impl Game {
     fn new(launch: &Launch, change: impl FnOnce(&mut MainContext)) -> Self {
-        let mut world = World::new();
+        Self::with_world(World::new(), launch, change)
+    }
+
+    fn with_world(
+        mut world: World,
+        launch: &Launch,
+        change: impl FnOnce(&mut MainContext),
+    ) -> Self {
         change(&mut world.main);
         let mut bars = BarManager::new();
         let songs = world.main.database().songs_by("title", "one");
@@ -145,6 +154,34 @@ fn a_song_is_selected_played_and_shown() {
         SkinType::MusicSelect,
     ];
     assert_eq!(*skins, expected);
+}
+
+#[test]
+fn the_selection_plays_music_and_previews() {
+    let audio = Arc::new(TrackedAudio::default());
+    let music = tempfile::tempdir().unwrap();
+    fs::write(music.path().join("select.wav"), "").unwrap();
+    let world = World::with_header("#PREVIEW preview.wav\n");
+    let mut game = Game::with_world(world, &Launch::default(), |main| {
+        main.audio = audio.clone();
+        main.sounds = SystemSoundManager::new(&music.path().display().to_string(), "");
+    });
+    fs::write(game.root.path().join("songs/one/preview.wav"), "").unwrap();
+    game.run_until(MainStateType::MusicSelect);
+    audio.wait_for(&["select.wav"]);
+    game.frame(20);
+    game.press(ControlKey::Right);
+    game.frame(400);
+    let song = game.controller.main.resource.song.clone();
+    assert_eq!(song.unwrap().preview, "preview.wav");
+    audio.wait_for(&["preview.wav", "select.wav"]);
+    game.press(ControlKey::Enter);
+    game.run_until(MainStateType::Decide);
+    audio.wait_for(&[]);
+    game.controller.change_state(MainStateType::MusicSelect);
+    audio.wait_for(&["select.wav"]);
+    game.controller.close();
+    audio.wait_for(&[]);
 }
 
 #[test]

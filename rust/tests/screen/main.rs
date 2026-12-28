@@ -9,6 +9,7 @@ mod lr2;
 mod lua;
 mod play;
 mod preview;
+mod preview_music;
 mod result;
 mod selector;
 mod skin_config;

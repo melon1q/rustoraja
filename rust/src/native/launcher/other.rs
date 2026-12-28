@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use beatoraja::config::Config;
+use beatoraja::config::{Config, SongPreview};
 use beatoraja::external::{desktop_actions, score_data_importer};
 use beatoraja::select::ChartReplicationMode;
 use beatoraja::tool::Tool;
@@ -118,6 +118,12 @@ impl Launcher {
             &mut config.show_no_song_existing_bar,
         );
         ui.toggle("RANDOM SELECT", &mut self.player.random_select);
+        let modes = SongPreview::ALL;
+        let current = modes.iter().position(|mode| *mode == config.song_preview);
+        let names = modes.map(SongPreview::name);
+        if let Some(index) = ui.select("Play preview music", current, &names) {
+            config.song_preview = modes[index];
+        }
     }
 
     pub(super) fn tools_page(&mut self, ui: &mut Ui<'_, '_>) {

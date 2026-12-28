@@ -61,6 +61,11 @@ pub struct World {
 impl World {
     /// A library with two songs: "one" with two charts and "two" with a 14 key chart.
     pub fn new() -> Self {
+        Self::with_header("")
+    }
+
+    /// `header` is added to every chart.
+    pub fn with_header(header: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let path = |name: &str| root.path().join(name).display().to_string();
         let songs = [
@@ -73,7 +78,7 @@ impl World {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             let player = if lane == 21 { 3 } else { 1 };
             let text = format!(
-                "#PLAYER {player}\n#TITLE {title}\n#BPM 120\n#PLAYLEVEL {level}\n#RANK 2\n#TOTAL 300\n#WAV01 a.wav\n#001{lane}:01010101\n#00118:0100\n#00219:01\n"
+                "#PLAYER {player}\n#TITLE {title}\n#BPM 120\n#PLAYLEVEL {level}\n#RANK 2\n#TOTAL 300\n#WAV01 a.wav\n#001{lane}:01010101\n#00118:0100\n#00219:01\n{header}"
             );
             fs::write(file, text).unwrap();
         }

@@ -46,12 +46,15 @@ const RANKING_RELOAD: i64 = 10 * 60 * 1000;
 /// ライバルのスコアの、1P と 2P の乱数の種を分ける値
 const SEED_UNIT: i64 = 65536 * 256;
 
-/// 選択中の曲のプレビュー再生
+/// 選曲BGMと、選択中の曲のプレビュー再生
 pub trait SelectionPreview {
+    /// 選曲画面に入る。`music` は選曲BGM
+    fn enter(&mut self, config: &Config, music: Option<&Path>);
+
     /// 選択中の曲が変わったか、毎フレーム呼ぶ。曲でなければ `None`
     fn selection_changed(&mut self, config: &Config, song: Option<&Arc<SongData>>);
 
-    /// 選曲画面を離れる。その後は再生しない
+    /// 選曲画面を離れる。次に [`Self::enter`] を呼ぶまで再生しない
     fn leave(&mut self);
 }
 
@@ -878,14 +881,18 @@ impl Screen for MusicSelector {
             source.scores().update(song, main.player.lnmode);
         }
 
-        // Building the initial bars may fire callbacks before the screen is ready.
-        self.preview = None;
         if Self::uses_side_selection_input(main) {
             self.rebind_side_input(main);
         } else {
             self.bind_input(main);
         }
         self.update_bar(main, Target::Current);
+    }
+
+    fn prepare(&mut self, main: &mut MainContext) {
+        if let Some(preview) = &mut self.preview {
+            preview.enter(&main.config, main.sounds.sound(SoundType::Select));
+        }
     }
 
     fn render(&mut self, main: &mut MainContext) {
