@@ -654,7 +654,7 @@ impl Input {
     }
 
     /// Reads how far the mouse scratch moved, once per frame after the events, and puts the
-    /// cursor back to the center so that it never reaches the edge of the screen.
+    /// cursor back to the center when it strays so that it never reaches the edge of the screen.
     fn sample_mouse(&mut self, main: &mut MainContext, window: &Window, util: &MouseUtil) {
         if self.mouse.is_none() {
             return;
@@ -710,9 +710,14 @@ impl Input {
         }
 
         self.mouse_origin = Some(position);
-        if self.can_move_cursor {
-            util.warp_mouse_in_window(window, width as i32 / 2, height as i32 / 2);
-            // The cursor may end up beside the center on a scaled desktop.
+        let (width, height) = (width as i32, height as i32);
+        let center = (origin.0 + width / 2, origin.1 + height / 2);
+        // Windows rounds the position on a scaled desktop. Moving the cursor on every frame would
+        // drop what is left of a slow movement.
+        let has_strayed =
+            (position.0 - center.0).abs() > width / 8 || (position.1 - center.1).abs() > height / 8;
+        if self.can_move_cursor && has_strayed {
+            util.warp_mouse_in_window(window, width / 2, height / 2);
             self.mouse_origin = Some(cursor_position());
         }
     }

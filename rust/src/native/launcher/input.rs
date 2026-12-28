@@ -109,7 +109,7 @@ impl Launcher {
         ui.choice("Algorithm", &mut mouse.mouse_scratch_mode, &versions);
         ui.enabled = true;
         ui.note(
-            "While this is on, the game keeps the cursor at the center of its window.",
+            "While this is on, the game keeps the cursor near the center of its window.",
             NOTE,
         );
     }
