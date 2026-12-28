@@ -26,9 +26,22 @@ Ninja가 있으면 Windows 빌드 스크립트에서 자동으로 사용합니�
 ```
 
 스모크 테스트는 SDL의 더미 창/오디오를 사용하며 임시 프로필에서 런처, 선곡, 키 설정, 스킨 설정,
-테스트 차트의 플레이 및 결과 화면을 실행합니다. 런처는 모든 페이지를 그리고 주요 위젯을 직접 조작해 봅니다.
+테스트 차트의 플레이 및 결과 화면을 실행하고, 서버 없는 가짜 IR에 점수가 한 번만 전송되는지 확인합니다. 런처는 모든 페이지를 그리고 주요 위젯을 직접 조작해 봅니다.
 환경 변수 `RUSTORAJA_SMOKE_PREVIEW`에 폴더를 지정하면 런처 화면을 PNG로 저장합니다.
 BGA 영상은 PATH에 `ffmpeg`와 `ffprobe`가 있을 때 비동기로 디코딩합니다. 이미지 BGA는 별도 설치 없이 사용 가능합니다.
+
+### IR
+
+IR은 Java로 만든 기존 IR 플러그인(JAR)을 그대로 사용합니다. 게임 자원이 있는 디렉터리의 `ir` 폴더에 JAR을 넣으면 시작할 때
+찾아서 런처의 IR 페이지에 표시합니다. 폴더에 JAR이 없으면 Java를 실행하지 않습니다.
+
+- 실행에는 Java 17 이상이 필요합니다. `jre` 폴더, `JAVA_HOME`, `PATH` 순서로 찾습니다.
+- 플러그인은 `rustoraja.exe` 옆의 `ir-worker.jar`가 별도 프로세스에서 실행합니다. `build-native.ps1`이 `src`의 Java 코드와
+  `ir-worker` 폴더의 대체 클래스로 함께 만들며, JDK 17 이상이 없으면 경고만 하고 넘어갑니다.
+  따로 만들 때는 `.\rust\ir-worker\build.ps1 -Output .\rust\target\release\ir-worker.jar`를 사용합니다.
+- 플러그인은 사용자 권한으로 실행되므로 신뢰할 수 있는 것만 넣으세요.
+- 플러그인이 beatoraja의 버전이나 파일을 확인해 접속을 거부할 수 있습니다. 이런 확인은 우회하지 않습니다.
+
 라이브러리만 빌드하려면 `cargo test --manifest-path rust/Cargo.toml --no-default-features`를 사용합니다.
 
 ## 현재 이식 상태
@@ -60,11 +73,11 @@ F11 시나리오(미스가 섞인 플레이, 폐점 등) 전환입니다. 데모
 설정 파일의 값은 그대로 둡니다: IME 브리지, 스킨 이미지 캐시(CIM), NVIDIA Wayland 우회,
 프리뷰 생성 옵션, 선곡 프리뷰 재생 방식, 마우스 스크래치 방식, 컨트롤러 백엔드.
 소리는 항상 SDL로 내므로 오디오 드라이버 종류는 저장할 때 AudioDevice로 바뀝니다.
-네이티브 실행 파일에는 등록된 IR이 없어 IR 페이지에서 계정을 편집할 수 없습니다. 저장된 계정은 지우지 않습니다.
+플러그인이 없는 IR의 계정은 IR 페이지에서 편집할 수 없지만 설정에서 지우지도 않습니다.
 
 네이티브 호스트는 SDL2 렌더러, PCM 오디오 출력, 키보드·SDL 조이스틱·Windows MIDI 입력과 FFmpeg 영상 재생을 연결합니다.
 런처와 독립 실행 진입점이 구현되었으며, 전문 컨트롤러의 아날로그 입력 정밀도, 기존 셰이더와의 픽셀 단위 동등성,
-IR 접속 및 실제 연주 검증은 추가 작업이 필요합니다.
+실제 IR 서버 접속 및 실제 연주 검증은 추가 작업이 필요합니다.
 
 ## 테스트
 
@@ -76,6 +89,8 @@ cargo test
 - `tests/golden_parity/`: Java 원본을 실행해 기록한 결과(`tests/golden/`)를 같은 순서로 재생하며 비교
 - `tests/angolmois_reference.rs`: `AngolmoisEngine`을 원본 C 코드(`test/resources/play/angolmois/reference.c`)와
   프레임마다 비교. 이 테스트만 C 컴파일러(`cc` 또는 환경 변수 `CC`)가 필요합니다.
+- `tests/java_ir.rs`: Java로 쓴 예제 IR 플러그인을 빌드해 로그인, 점수 조회와 전송을 확인. 환경 변수 `BEATORAJA_IR_WORKER`에
+  `ir-worker.jar`의 경로를 지정하고 JDK를 `PATH`에 넣었을 때만 실행합니다.
 
 `cargo test`에는 Java가 필요 없습니다. Java 원본이 바뀌었을 때만 JDK 17 이상에서 기록을 다시 만듭니다.
 

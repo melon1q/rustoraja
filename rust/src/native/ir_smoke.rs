@@ -1,0 +1,120 @@
+//! An IR without a server, for the smoke test.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use beatoraja::ir::ir_connection_manager::{self, IrMetadata};
+use beatoraja::ir::{
+    IrAccount, IrChartData, IrConnection, IrCourseData, IrPlayerData, IrResult, IrScoreData,
+    IrTableData,
+};
+
+pub const NAME: &str = "Smoke IR";
+
+/// What the server received: the logins, and the chart and note count of the scores
+#[derive(Default)]
+struct Received {
+    logins: usize,
+    scores: Vec<(String, i32)>,
+}
+
+#[derive(Clone, Default)]
+pub struct Server(Arc<Mutex<Received>>);
+
+pub fn register() -> Server {
+    let server = Server::default();
+    let metadata = IrMetadata {
+        name: NAME.into(),
+        home: None,
+    };
+    let connection = server.clone();
+    ir_connection_manager::register(metadata, move || Arc::new(connection.clone()));
+    server
+}
+
+impl Server {
+    fn received<T>(&self, read: impl FnOnce(&mut Received) -> T) -> T {
+        read(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The played chart must have been sent once, by a user who has logged in.
+    pub fn check(&self, title: &str) -> Result<(), String> {
+        // Scores are sent by a thread of their own.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.received(|received| received.scores.is_empty()) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.received(|received| {
+            if received.logins == 0 {
+                return Err("Native smoke test: the IR login did not work".into());
+            }
+            if received.scores != [(title.to_owned(), 2)] {
+                let scores = &received.scores;
+                return Err(format!("Native smoke test: the IR received {scores:?}"));
+            }
+            Ok(())
+        })
+    }
+}
+
+impl IrConnection for Server {
+    fn register(&self, account: &IrAccount) -> IrResult<IrPlayerData> {
+        self.login(account)
+    }
+
+    fn login(&self, account: &IrAccount) -> IrResult<IrPlayerData> {
+        self.received(|received| received.logins += 1);
+        Ok(IrPlayerData {
+            id: account.id.clone(),
+            name: Some("Smoke".into()),
+            ..IrPlayerData::default()
+        })
+    }
+
+    fn rivals(&self) -> IrResult<Vec<IrPlayerData>> {
+        Ok(Vec::new())
+    }
+
+    fn table_data(&self) -> IrResult<Vec<IrTableData>> {
+        Ok(Vec::new())
+    }
+
+    fn play_data(
+        &self,
+        _: Option<&IrPlayerData>,
+        _: Option<&IrChartData>,
+    ) -> IrResult<Vec<IrScoreData>> {
+        Ok(Vec::new())
+    }
+
+    fn course_play_data(
+        &self,
+        _: Option<&IrPlayerData>,
+        _: &IrCourseData,
+    ) -> IrResult<Vec<IrScoreData>> {
+        Ok(Vec::new())
+    }
+
+    fn send_play_data(&self, chart: &IrChartData, score: &IrScoreData) -> IrResult<()> {
+        let score = (chart.title.clone(), score.notes);
+        self.received(|received| received.scores.push(score));
+        Ok(())
+    }
+
+    fn send_course_play_data(&self, _: &IrCourseData, _: &IrScoreData) -> IrResult<()> {
+        Ok(())
+    }
+
+    fn song_url(&self, _: &IrChartData) -> Option<String> {
+        None
+    }
+
+    fn course_url(&self, _: &IrCourseData) -> Option<String> {
+        None
+    }
+
+    fn player_url(&self, _: &IrPlayerData) -> Option<String> {
+        None
+    }
+}

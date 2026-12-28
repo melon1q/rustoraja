@@ -272,13 +272,16 @@ impl Fixture {
     /// Ends the first worker while no request is running.
     fn kill_worker(&self) {
         let id = self.processes.lock().unwrap()[0].to_string();
-        assert!(
-            Command::new("kill")
-                .args(["-9", &id])
-                .status()
-                .unwrap()
-                .success()
-        );
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("taskkill");
+            command.args(["/F", "/PID", &id]);
+            command
+        } else {
+            let mut command = Command::new("kill");
+            command.args(["-9", &id]);
+            command
+        };
+        assert!(command.stdout(Stdio::null()).status().unwrap().success());
         thread::sleep(Duration::from_millis(200));
     }
 

@@ -1,6 +1,8 @@
 mod audio;
 mod game;
 mod input;
+mod ir;
+mod ir_smoke;
 mod launcher;
 mod midi;
 mod monitors;
@@ -108,10 +110,16 @@ fn smoke(
             }
             player.set_skin_config(kind, PlaySide::P1, Some(skin));
         }
-        // An account of the Java version, whose IR is not built in
-        let mut ir = IrConfig::new("Other IR");
-        ir.set_userid("smoke");
-        player.irconfig = vec![ir];
+        // One IR without a server, and an account whose plugin is missing
+        let server = ir_smoke::register();
+        player.irconfig = [ir_smoke::NAME, "Other IR"]
+            .map(|name| {
+                let mut ir = IrConfig::new(name);
+                ir.set_userid("smoke");
+                ir.set_password("smoke");
+                ir
+            })
+            .into();
         launcher::smoke(video, audio, config.clone(), player.clone())?;
         game::run(
             sdl,
@@ -154,7 +162,8 @@ fn smoke(
             is_song_updated: true,
             ..Default::default()
         };
-        game::run(sdl, video, audio, config, player, launch, root, true)
+        game::run(sdl, video, audio, config, player, launch, root, true)?;
+        server.check("Native smoke test")
     })();
     std::env::set_current_dir(previous).map_err(|error| error.to_string())?;
     result
@@ -189,7 +198,7 @@ pub fn run() -> Result<(), String> {
     }
     let root = asset_root(root)?;
     std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
-    // No IR is built in, but the Java version may use these settings, too.
+    // The plugin of an account may only be missing now.
     ir_connection_manager::keep_unknown_accounts();
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -197,6 +206,7 @@ pub fn run() -> Result<(), String> {
     if smoke_test {
         return smoke(&sdl, &video, &audio, &root);
     }
+    ir::register(&root);
     let mut config = Config::read_system_config();
     config.audio.driver = DriverType::AudioDevice;
     let player = profile(&mut config)?;

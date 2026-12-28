@@ -9,6 +9,7 @@ use beatoraja::{Config, IrConfig, MainStateType, PlayerConfig, Validatable};
 use super::Launcher;
 use super::job::{Job, finished};
 use super::ui::{List, NOTE, Selection, Ui, WARNING};
+use crate::native::ir;
 
 const MAX_COMMANDS: usize = 128;
 
@@ -126,12 +127,14 @@ impl Launcher {
         let page = &mut self.ir;
         let count = page.names.len();
         if count == 0 {
-            ui.note("No IR is available in this build.", WARNING);
+            ui.note(ir::problem(), WARNING);
+            ui.note(
+                "Put the IR plugin (.jar) in the ir folder and start the program again. \
+                 Plugins run with your permissions: use only ones you trust.",
+                NOTE,
+            );
             if !self.player.irconfig.is_empty() {
-                ui.note(
-                    "The accounts saved by the Java version are kept as they are.",
-                    NOTE,
-                );
+                ui.note("Saved accounts are kept as they are.", NOTE);
             }
             return;
         }

@@ -45,6 +45,12 @@ try {
 
         $executable = Join-Path $project "target\$profile\rustoraja.exe"
         Write-Host "Built $executable"
+        # Only the IR plugins need it, so the program can be built without a JDK.
+        try {
+            & (Join-Path $project 'ir-worker\build.ps1') -Output (Join-Path $project "target\$profile\ir-worker.jar")
+        } catch {
+            Write-Warning "IR plugins will not be available: $_"
+        }
         if ($SmokeTest) {
             $env:SDL_VIDEODRIVER = 'dummy'
             $env:SDL_AUDIODRIVER = 'dummy'

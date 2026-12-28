@@ -4,6 +4,8 @@ use crate::{IrConfig, PlayerConfig};
 pub struct IrAccounts {
     /// 利用できる IR の名前の順
     accounts: Vec<IrConfig>,
+    /// 今は利用できない IR のもの。編集できないが、消さない
+    unavailable: Vec<IrConfig>,
     primary: usize,
 }
 
@@ -16,8 +18,10 @@ impl IrAccounts {
         let accounts = accounts.map(|name| find(name).unwrap_or_else(|| IrConfig::new(name)));
         let primary = saved.first().map(|ir| &ir.irname);
         let primary = names.iter().position(|name| Some(name) == primary);
+        let unavailable = saved.iter().filter(|ir| !names.contains(&ir.irname));
         Self {
             accounts: accounts.collect(),
+            unavailable: unavailable.cloned().collect(),
             primary: primary.unwrap_or(0),
         }
     }
@@ -38,7 +42,7 @@ impl IrAccounts {
         self.primary = index;
     }
 
-    /// ユーザー ID のある IR だけを、Primary を先頭にして保存する。利用できる IR がなければ何も変えない
+    /// ユーザー ID のある IR だけを、Primary を先頭にして保存する。利用できない IR は最後に残す
     pub fn commit(&self, player: &mut PlayerConfig) {
         if self.accounts.is_empty() {
             return;
@@ -48,6 +52,7 @@ impl IrAccounts {
         player.irconfig = order
             .filter_map(|index| self.accounts.get(index))
             .filter(|ir| !ir.userid().is_empty())
+            .chain(&self.unavailable)
             .cloned()
             .collect();
     }
@@ -75,7 +80,8 @@ mod tests {
         accounts.commit(&mut player);
         let saved = player.irconfig.iter();
         let saved: Vec<_> = saved.map(|ir| (ir.irname.as_str(), ir.userid())).collect();
-        assert_eq!(saved, [("c", "user c".into()), ("b", "user b".into())]);
+        let expected = [("c", "user c"), ("b", "user b"), ("gone", "x")];
+        assert_eq!(saved, expected.map(|(name, user)| (name, user.to_owned())));
 
         let before = player.irconfig.clone();
         IrAccounts::new(&player, &[]).commit(&mut player);

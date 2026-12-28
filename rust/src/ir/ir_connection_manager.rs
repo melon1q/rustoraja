@@ -3,11 +3,10 @@
 //! Java 版は IR プラグインの jar を別プロセスで調べて一覧を作る。Rust 版では起動時に [`register`] か
 //! [`register_java_plugins`] で登録する。
 
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-
-use log::warn;
 
 use super::ir_worker::JavaWorker;
 use super::{IrConnection, IsolatedIrConnection};
@@ -33,7 +32,7 @@ fn connections() -> MutexGuard<'static, Vec<Entry>> {
 
 static KEEPS_UNKNOWN_ACCOUNTS: AtomicBool = AtomicBool::new(false);
 
-/// IR を登録しないプログラムが、他の環境で使うアカウントを設定から消さないようにする
+/// 使えない IR のアカウントを設定から消さないようにする。プラグインや Java が見つからないだけのことがある
 pub fn keep_unknown_accounts() {
     KEEPS_UNKNOWN_ACCOUNTS.store(true, Ordering::Relaxed);
 }
@@ -54,15 +53,10 @@ pub fn register(
 }
 
 /// Java で書かれた IR プラグインを調べて登録する
-pub fn register_java_plugins(worker: &JavaWorker) {
-    let discovered = match worker.discover(Duration::from_secs(30)) {
-        Ok(discovered) => discovered,
-        Err(error) => {
-            warn!("IR metadata discovery failed : {error}");
-            return;
-        }
-    };
-    for metadata in discovered {
+pub fn register_java_plugins(worker: &JavaWorker) -> io::Result<()> {
+    let discovered = worker.discover(Duration::from_secs(30))?;
+    let is_named = |metadata: &IrMetadata| !metadata.name.trim().is_empty();
+    for metadata in discovered.into_iter().filter(is_named) {
         let (name, worker) = (metadata.name.clone(), worker.clone());
         register(metadata, move || {
             let (argument, worker) = (name.clone(), worker.clone());
@@ -71,6 +65,7 @@ pub fn register_java_plugins(worker: &JavaWorker) {
             }))
         });
     }
+    Ok(())
 }
 
 pub fn names() -> Vec<String> {
