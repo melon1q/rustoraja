@@ -3,12 +3,14 @@ mod game;
 mod input;
 mod launcher;
 mod midi;
+mod monitors;
 mod movie;
 mod render;
 
 use std::path::{Path, PathBuf};
 
 use beatoraja::audio_config::DriverType;
+use beatoraja::ir::ir_connection_manager;
 use beatoraja::main_loader::Arguments;
 use beatoraja::skin::{SkinConfig, SkinType};
 use beatoraja::{Config, PlaySide, PlayerConfig};
@@ -183,6 +185,8 @@ pub fn run() -> Result<(), String> {
     }
     let root = asset_root(root)?;
     std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
+    // No IR is built in, but the Java version may use these settings, too.
+    ir_connection_manager::keep_unknown_accounts();
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let audio = sdl.audio()?;

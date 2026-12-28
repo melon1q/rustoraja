@@ -1,17 +1,13 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-
 use super::shortcut_editor::binding_text;
+use super::skin_catalog::{self, is_same_path};
 use super::skin_item::{SkinItem, items};
 use crate::input::keyboard::{ControlKey, KeyboardShortcut};
-use crate::java_path;
 use crate::main_context::Request;
 use crate::main_state::{PREVIEW_SEEK_MS, Screen, SkinConfigView};
 use crate::preview::PreviewContext;
 use crate::skin::object::{Canvas, Placement};
-use crate::skin::skin_header::SkinFormat;
 use crate::skin::skin_property_mapper::{skin_customize_index, skin_select_type};
-use crate::skin::{self, SkinConfig, SkinHeader, SkinType};
+use crate::skin::{SkinConfig, SkinHeader, SkinType};
 use crate::{MainContext, MainStateType, PlaySide, PlayerConfig, ScoreData, ScoreDataProperty};
 
 /// 操作してから、見本の状態を表示しておく時間(ns)
@@ -44,70 +40,6 @@ struct SelectedPreview {
     path: Option<String>,
     /// 最後に操作した時刻(ns)
     controlled_at: Option<i64>,
-}
-
-fn find_skins(path: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.is_dir() {
-        let Ok(entries) = fs::read_dir(path) else {
-            return;
-        };
-        let mut paths: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
-        paths.sort();
-        for path in paths {
-            find_skins(&path, found);
-        }
-    } else if metadata.is_file()
-        && let Some(extension) = path.extension()
-        && ["lr2skin", "luaskin", "json"]
-            .iter()
-            .any(|known| extension.eq_ignore_ascii_case(known))
-    {
-        found.push(path.into());
-    }
-}
-
-/// LR2 の 7KEYS と 14KEYS のスキンを、5KEYS と 10KEYS でも使えるようにしたもの
-fn for_fewer_keys(header: &SkinHeader) -> Option<SkinHeader> {
-    let (kind, keys, suffix) = match header.skin_type? {
-        SkinType::Play7Keys => (SkinType::Play5Keys, "7key", " (7KEYS) "),
-        SkinType::Play14Keys => (SkinType::Play10Keys, "14key", " (14KEYS) "),
-        SkinType::Play7KeysBattle => (SkinType::Play5KeysBattle, "7key", " (7KEYS BATTLE) "),
-        _ => return None,
-    };
-    let mut header = (header.format == SkinFormat::Lr2).then(|| header.clone())?;
-    if !header.name.to_lowercase().contains(keys) {
-        header.name.push_str(suffix);
-    }
-    header.skin_type = Some(kind);
-    Some(header)
-}
-
-/// 読めるスキンの一覧。壊れたスキンは除く
-fn load_headers(root: &str) -> Vec<SkinHeader> {
-    let mut paths = Vec::new();
-    find_skins(Path::new(root), &mut paths);
-    let mut headers = Vec::new();
-    for path in paths {
-        let Some(header) = skin::load_header(&path, root) else {
-            log::warn!("スキンのヘッダーを読めません: {}", path.display());
-            continue;
-        };
-        let fewer = for_fewer_keys(&header);
-        headers.push(header);
-        headers.extend(fewer);
-    }
-    headers
-}
-
-fn is_same_path(first: Option<&str>, second: Option<&str>) -> bool {
-    let normalize = |path| java_path::normalize(&java_path::absolute(Path::new(path)));
-    match (first, second) {
-        (Some(first), Some(second)) => first == second || normalize(first) == normalize(second),
-        _ => false,
-    }
 }
 
 /// 見本の操作方法
@@ -145,17 +77,9 @@ impl SkinConfiguration {
 
     /// 別のスキンに替えても元に戻せるように、今の設定を残す
     fn save_history(&self, main: &mut MainContext) {
-        let Some(config) = self.config(main).filter(|config| config.path.is_some()) else {
-            return;
-        };
-        let config = config.clone();
-        let mut history = main.player.skin_history(self.side).to_vec();
-        let mut saved = history.iter_mut();
-        match saved.find(|saved| is_same_path(saved.path.as_deref(), config.path.as_deref())) {
-            Some(saved) => *saved = config,
-            None => history.push(config),
+        if let Some(kind) = self.kind {
+            skin_catalog::save_history(&mut main.player, kind, self.side);
         }
-        main.player.set_skin_history(self.side, history);
     }
 
     fn change_skin_type(&mut self, main: &mut MainContext, kind: SkinType, side: PlaySide) {
@@ -302,19 +226,7 @@ impl SkinConfigView for SkinConfiguration {
         let step = if direction >= 0 { 1 } else { count - 1 };
         let index = self.selected.map_or(0, |index| (index + step) % count);
         let path = self.all[self.available[index]].path.to_string_lossy();
-        let mut config = SkinConfig {
-            path: Some(path.into_owned()),
-            ..SkinConfig::default()
-        };
-        // 前に使ったことがあれば、そのときの設定に戻す
-        let mut history = main.player.skin_history(self.side).iter();
-        let saved =
-            history.find(|saved| is_same_path(saved.path.as_deref(), config.path.as_deref()));
-        if let Some(saved) = saved {
-            config.properties = saved.properties.candidate_for(None);
-            let pending = saved.properties.pending_selection().cloned();
-            config.properties.set_pending_selection(pending);
-        }
+        let config = skin_catalog::restore(&main.player, self.side, &path);
         main.player.set_skin_config(kind, self.side, Some(config));
         self.select_skin(main, Some(index));
     }
@@ -382,7 +294,7 @@ impl Screen for SkinConfiguration {
     fn create(&mut self, main: &mut MainContext) {
         *self = Self {
             side: self.side,
-            all: load_headers(&main.config.skinpath),
+            all: skin_catalog::load_headers(&main.config.skinpath),
             ..Self::default()
         };
     }

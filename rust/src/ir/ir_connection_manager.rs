@@ -3,6 +3,7 @@
 //! Java 版は IR プラグインの jar を別プロセスで調べて一覧を作る。Rust 版では起動時に [`register`] か
 //! [`register_java_plugins`] で登録する。
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -28,6 +29,17 @@ struct Entry {
 fn connections() -> MutexGuard<'static, Vec<Entry>> {
     static CONNECTIONS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
     CONNECTIONS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+static KEEPS_UNKNOWN_ACCOUNTS: AtomicBool = AtomicBool::new(false);
+
+/// IR を登録しないプログラムが、他の環境で使うアカウントを設定から消さないようにする
+pub fn keep_unknown_accounts() {
+    KEEPS_UNKNOWN_ACCOUNTS.store(true, Ordering::Relaxed);
+}
+
+pub fn keeps_unknown_accounts() -> bool {
+    KEEPS_UNKNOWN_ACCOUNTS.load(Ordering::Relaxed)
 }
 
 /// 同じ名称の IR は置き換える

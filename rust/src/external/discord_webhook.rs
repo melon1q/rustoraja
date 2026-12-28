@@ -300,6 +300,18 @@ fn is_id(id: &str) -> bool {
     (1..=20).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_digit())
 }
 
+/// The webhook ID of a normalized URL, without its token
+pub fn destination_name(url: &str) -> String {
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut segments = path.split('/').skip_while(|segment| *segment != "webhooks");
+    let id = segments.nth(1).unwrap_or("Webhook");
+    if query.is_empty() {
+        id.into()
+    } else {
+        format!("{id}?{query}")
+    }
+}
+
 /// アイコンの URL。https の URL でなければ空
 pub fn normalize_avatar(value: &str) -> String {
     https_uri(value)
@@ -319,6 +331,15 @@ fn https_uri(value: &str) -> Option<Uri<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destinations_do_not_show_the_token() {
+        let name = |url: &str| destination_name(&normalize_url(url).unwrap());
+        let url = "https://discord.com/api/webhooks/123/secret-token";
+        assert_eq!(name(url), "123");
+        assert_eq!(name(&format!("{url}?thread_id=45")), "123?thread_id=45");
+        assert_eq!(destination_name("https://example.com/secret"), "Webhook");
+    }
 
     #[test]
     fn normalizes_webhook_urls() {

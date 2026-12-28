@@ -3,9 +3,10 @@ use std::time::{Duration, Instant};
 
 use beatoraja::config::DisplayMode;
 use beatoraja::configuration::{KeyConfiguration, SkinConfiguration};
-use beatoraja::external::screen_shot;
+use beatoraja::external::{desktop_actions, discord_webhook, screen_shot};
 use beatoraja::graphics::{Color, Pixmap, Rectangle};
 use beatoraja::input::keyboard::KeyboardShortcut;
+use beatoraja::launcher::startup_monitor;
 use beatoraja::main_context::Request;
 use beatoraja::main_controller::{Host, Launch};
 use beatoraja::main_state::{Screen, StateMut, StateRef};
@@ -27,8 +28,8 @@ use sdl2::{Sdl, VideoSubsystem};
 
 use super::audio::NativeAudio;
 use super::input::Input;
-use super::movie;
 use super::render::Renderer;
+use super::{monitors, movie};
 
 fn make_canvas(
     video: &VideoSubsystem,
@@ -40,9 +41,17 @@ fn make_canvas(
     } else {
         (config.window_width, config.window_height)
     };
+    let monitors = monitors::list(video);
+    let monitor = startup_monitor(config.startup_monitor.as_ref(), &monitors);
     let make_window = || {
         let mut builder = video.window("rustoraja", size.0.max(320) as u32, size.1.max(240) as u32);
         builder.position_centered().resizable().allow_highdpi();
+        if let Some(monitor) = monitor.map(|index| &monitors[index]) {
+            // The top left corner stays visible when the window is larger than the monitor.
+            let x = monitor.x + ((monitor.width - size.0) / 2).max(0);
+            let y = monitor.y + ((monitor.height - size.1) / 2).max(0);
+            builder.position(x, y);
+        }
         if hidden {
             builder.hidden();
         }
@@ -271,6 +280,7 @@ impl NativeHost<'_> {
         };
         if let Some(image) = image {
             let name = screen_shot::name(StateRef { main, screen }, chrono::Local::now());
+            let post = discord_webhook::Post::capture(StateRef { main, screen });
             if let Ok(path) = screen_shot::save(Path::new(screen_shot::DIRECTORY), &name, &image) {
                 main.show_message(
                     format!("Screenshot: {}", path.display()),
@@ -279,6 +289,14 @@ impl NativeHost<'_> {
                     MessageScope::Everywhere,
                 );
                 self.screenshot_taken = true;
+                if main.config.set_clipboard_screenshot {
+                    // The desktop helper takes a moment; the game goes on.
+                    let path = path.clone();
+                    std::thread::spawn(move || desktop_actions::copy_image(&path));
+                }
+                if let Some(post) = post {
+                    post.send(path);
+                }
             }
         }
     }

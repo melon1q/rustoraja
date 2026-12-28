@@ -834,10 +834,11 @@ impl PlayerConfig {
             let names = ir_connection_manager::names();
             self.irconfig = names.iter().map(|name| IrConfig::new(name)).collect();
         }
+        let keeps_unknown = ir_connection_manager::keeps_unknown_accounts();
         let mut known = BTreeSet::new();
         self.irconfig.retain_mut(|ir| {
             let is_new = known.insert(ir.irname.clone());
-            is_new && ir.validate()
+            is_new && (ir.validate() || keeps_unknown)
         });
     }
 
