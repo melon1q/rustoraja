@@ -6,6 +6,7 @@ use beatoraja::configuration::{KeyConfiguration, SkinConfiguration};
 use beatoraja::external::{desktop_actions, discord_webhook, screen_shot};
 use beatoraja::graphics::{Color, Pixmap, Rectangle};
 use beatoraja::input::keyboard::KeyboardShortcut;
+use beatoraja::input::keyboard::keyboard_shortcut::MASK_SHIFT;
 use beatoraja::ir::review_editor::ReviewEditor;
 use beatoraja::launcher::startup_monitor;
 use beatoraja::main_context::Request;
@@ -15,8 +16,9 @@ use beatoraja::message_queue::MessageScope;
 use beatoraja::play::bga::BgaProcessor;
 use beatoraja::select::BarManager;
 use beatoraja::select::bar_manager::BarEnvironment;
+use beatoraja::skin::object::SkinObject;
 use beatoraja::skin::property::Writer;
-use beatoraja::skin::text::SkinText;
+use beatoraja::skin::text::{SkinText, TextAlign};
 use beatoraja::skin::{Skin, SkinType, skin_loader};
 use beatoraja::{Config, MainContext, MainController, MainStateType, PlayerConfig};
 use sdl2::event::{Event, WindowEvent};
@@ -28,10 +30,12 @@ use sdl2::video::{FullscreenType, Window};
 use sdl2::{Sdl, VideoSubsystem};
 
 use super::audio::NativeAudio;
+use super::ime::Ime;
 use super::input::Input;
 use super::render::Renderer;
 use super::review_panel::ReviewPanel;
 use super::skin_panel::SkinPanel;
+use super::text_field::TextField;
 use super::{monitors, movie};
 
 fn make_canvas(
@@ -134,18 +138,25 @@ fn button_id(button: MouseButton) -> Option<usize> {
     })
 }
 
+const SEARCH_FONT: i32 = 20;
+
 enum EditAction {
     Search,
-    Skin(Writer<String>),
+    /// `object` is the index among the texts of the skin.
+    Skin {
+        object: usize,
+        writer: Writer<String>,
+    },
 }
 struct Editor {
-    text: String,
+    field: TextField,
     action: EditAction,
 }
 
 struct NativeHost<'a> {
     renderer: Renderer<'a>,
     video: VideoSubsystem,
+    ime: Ime,
     skin: Option<Skin>,
     kind: Option<MainStateType>,
     quit: bool,
@@ -168,6 +179,9 @@ impl NativeHost<'_> {
         }
         if let Some(review) = &mut self.review {
             review.event(event);
+        }
+        if let Some(editor) = &mut self.editor {
+            editor.field.event(event, &self.video);
         }
         match event {
             Event::Quit { .. } => self.quit = true,
@@ -208,36 +222,6 @@ impl NativeHost<'_> {
                 main.config.window_height = *h;
                 main.config.use_resolution = false;
             }
-            Event::TextInput { text, .. } => {
-                if let Some(editor) = &mut self.editor {
-                    editor.text.push_str(text);
-                }
-            }
-            Event::KeyDown {
-                scancode: Some(key),
-                keymod,
-                ..
-            } => {
-                if let Some(editor) = &mut self.editor {
-                    match key {
-                        Scancode::Escape => self.close_editor(main, false),
-                        Scancode::Return | Scancode::KpEnter => self.close_editor(main, true),
-                        Scancode::Backspace => {
-                            editor.text.pop();
-                        }
-                        Scancode::V
-                            if keymod.intersects(
-                                sdl2::keyboard::Mod::LCTRLMOD | sdl2::keyboard::Mod::RCTRLMOD,
-                            ) =>
-                        {
-                            if let Ok(text) = self.video.clipboard().clipboard_text() {
-                                editor.text.push_str(&text);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
             _ => {}
         }
         main.devices.cursor = self.mouse;
@@ -245,24 +229,155 @@ impl NativeHost<'_> {
         main.mouse = self.renderer.logical_mouse(self.mouse.0, self.mouse.1);
     }
 
-    fn open_editor(&mut self, main: &mut MainContext, text: String, action: EditAction) {
-        self.editor = Some(Editor { text, action });
-        self.video.text_input().start();
+    fn open_editor(&mut self, main: &mut MainContext, text: &str, action: EditAction) {
+        self.editor = Some(Editor {
+            field: TextField::new(text),
+            action,
+        });
+        self.ime.start();
         main.skin.is_editing_text = true;
         main.input.keys.set_overlay(true);
         main.devices.is_overlay = true;
     }
 
     fn close_editor(&mut self, main: &mut MainContext, accept: bool) {
-        if let Some(editor) = self.editor.take() {
-            if accept {
-                self.edit_result = Some((editor.action, editor.text));
-            }
+        let Some(mut editor) = self.editor.take() else {
+            return;
+        };
+        if accept {
+            editor.field.editor.commit_preedit();
+            let text = editor.field.editor.text().to_owned();
+            self.edit_result = Some((editor.action, text));
         }
-        self.video.text_input().stop();
+        self.ime.stop();
         main.skin.is_editing_text = false;
         main.input.keys.set_overlay(false);
         main.devices.is_overlay = false;
+        // The key that closed the editor is not meant for the screen.
+        let keys = &main.devices.keys;
+        main.input.suppress_held_controls(|key| keys.contains(&key));
+    }
+
+    /// Ends the editing after the last event of a frame.
+    fn finish_events(&mut self, main: &mut MainContext) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if let Some(accept) = editor.field.end() {
+            self.close_editor(main, accept);
+        } else if editor.field.end_events() {
+            self.ime.cancel();
+        }
+    }
+
+    fn apply_edit(&mut self, main: &mut MainContext, screen: &mut dyn Screen) {
+        let Some((action, text)) = self.edit_result.take() else {
+            return;
+        };
+        match action {
+            EditAction::Search => {
+                if let Some(select) = screen.select_mut() {
+                    select.search(main, &text);
+                }
+            }
+            EditAction::Skin { writer, .. } => writer(&mut StateMut { main, screen }, text),
+        }
+    }
+
+    /// A click moves the caret, or accepts the text of a skin when it is somewhere else.
+    /// Returns whether the click was used.
+    fn click_editor(
+        &mut self,
+        main: &mut MainContext,
+        screen: &mut dyn Screen,
+        skin: &mut Skin,
+        button: usize,
+        position: (i32, i32),
+    ) -> bool {
+        let Some(editor) = &mut self.editor else {
+            return false;
+        };
+        let (x, y) = (position.0 as f32, position.1 as f32);
+        let bounds = match editor.action {
+            EditAction::Search => None,
+            EditAction::Skin { object, .. } => skin
+                .objects_of::<SkinText>()
+                .nth(object)
+                .map(|text| text.input_bounds()),
+        };
+        if bounds.is_some_and(|bounds| !bounds.contains(x, y)) {
+            self.close_editor(main, true);
+            self.apply_edit(main, screen);
+            return false;
+        }
+        if button == 0 {
+            if editor.field.editor.is_composing() {
+                editor.field.editor.commit_preedit();
+                self.ime.cancel();
+            }
+            let selects = main.input.modifiers & MASK_SHIFT != 0;
+            editor.field.press(x, selects);
+        }
+        true
+    }
+
+    /// The index of the text of the skin that is edited.
+    fn edited_object(&self) -> Option<usize> {
+        match self.editor.as_ref()?.action {
+            EditAction::Skin { object, .. } => Some(object),
+            EditAction::Search => None,
+        }
+    }
+
+    /// Draws the text over the skin, in the place of the text of the skin.
+    fn draw_skin_editor(&mut self, main: &MainContext, skin: &mut Skin) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let EditAction::Skin { object, .. } = editor.action else {
+            return;
+        };
+        let Some(text) = skin.objects_of::<SkinText>().nth(object) else {
+            return;
+        };
+        let (area, color) = (text.input_bounds(), text.placement().color);
+        let size = (area.height.round() as i32).max(1);
+        let system = main.fonts.system(&main.config.systemfontpath, size);
+        let layout = |value: &str| {
+            let layout = text.input_layout(value);
+            layout.unwrap_or_else(|| {
+                let layout = system.as_ref().map(|font| font.layout(value));
+                layout.unwrap_or_default()
+            })
+        };
+        let renderer = &mut self.renderer;
+        let caret = editor.field.draw(renderer, area, text.align, color, layout);
+        self.ime.place(self.renderer.window_area(caret));
+    }
+
+    fn draw_search(&mut self, main: &MainContext) {
+        if self.editor.is_none() || self.edited_object().is_some() {
+            return;
+        }
+        let (w, h) = (self.renderer.size.0 as f32, self.renderer.size.1 as f32);
+        self.renderer.fill(
+            Rectangle::new(w * 0.15, h * 0.38, w * 0.7, h * 0.24),
+            Color::new(0.12, 0.18, 0.26, 0.98),
+        );
+        self.draw_text(main, "Search songs", w * 0.19, h * 0.58, 24, Color::WHITE);
+        let hint = "Enter to confirm / Escape to cancel";
+        self.draw_text(main, hint, w * 0.19, h * 0.43, 16, Color::GRAY);
+        let area = Rectangle::new(w * 0.19, h * 0.51 - SEARCH_FONT as f32, w * 0.62, 20.0);
+        let Some(font) = main.fonts.system(&main.config.systemfontpath, SEARCH_FONT) else {
+            return;
+        };
+        if let Some(editor) = &mut self.editor {
+            let (renderer, align) = (&mut self.renderer, TextAlign::Left);
+            let layout = |text: &str| font.layout(text);
+            let field = &mut editor.field;
+            let caret = field.draw(renderer, area, align, Color::WHITE, layout);
+            self.ime.place(self.renderer.window_area(caret));
+        }
     }
 
     /// The skin of another screen does not know the adjusted offsets, and another screen shows
@@ -395,16 +510,7 @@ impl Host for NativeHost<'_> {
         if main.input.shortcuts.take(KeyboardShortcut::ShowFps) {
             self.show_fps = !self.show_fps;
         }
-        if let Some((action, text)) = self.edit_result.take() {
-            match action {
-                EditAction::Search => {
-                    if let Some(select) = screen.select_mut() {
-                        select.search(main, &text);
-                    }
-                }
-                EditAction::Skin(writer) => writer(&mut StateMut { main, screen }, text),
-            }
-        }
+        self.apply_edit(main, screen);
         if !screen.draws_skin(main) {
             self.clicks.clear();
             self.drag = false;
@@ -420,33 +526,51 @@ impl Host for NativeHost<'_> {
             }
             let clicks = std::mem::take(&mut self.clicks);
             for (button, x, y) in clicks {
-                if self.editor.is_some() || self.is_blocking_input() {
+                if self.is_blocking_input() {
                     continue;
                 }
                 let (x, y) = self.renderer.logical_mouse(x, y);
+                if self.click_editor(main, screen, &mut skin, button, (x, y)) {
+                    continue;
+                }
                 let editable = if button == 0 {
                     skin.objects_of::<SkinText>()
-                        .find(|text| {
+                        .enumerate()
+                        .find(|(_, text)| {
                             text.is_editable
                                 && text.writer.is_some()
                                 && text.input_bounds().contains(x as f32, y as f32)
                         })
-                        .and_then(|text| Some((text.text().to_owned(), text.writer.clone()?)))
+                        .and_then(|(object, text)| {
+                            let writer = text.writer.clone()?;
+                            Some((text.text().to_owned(), EditAction::Skin { object, writer }))
+                        })
                 } else {
                     None
                 };
-                if let Some((text, writer)) = editable {
-                    self.open_editor(main, text, EditAction::Skin(writer));
+                if let Some((text, action)) = editable {
+                    self.open_editor(main, &text, action);
                 } else {
                     skin.mouse_pressed(&mut StateMut { main, screen }, button as i32, x, y);
                 }
             }
-            if self.drag && self.editor.is_none() && !self.is_blocking_input() {
+            if let Some(editor) = &mut self.editor {
+                if !self.mouse_buttons[0] {
+                    editor.field.release();
+                } else if self.drag {
+                    editor.field.drag(main.mouse.0 as f32);
+                }
+            } else if self.drag && !self.is_blocking_input() {
                 let (x, y) = main.mouse;
                 skin.mouse_dragged(&mut StateMut { main, screen }, 0, x, y);
             }
             self.drag = false;
+            let edited = self.edited_object();
+            for (index, text) in skin.objects_of::<SkinText>().enumerate() {
+                text.is_being_edited = edited == Some(index);
+            }
             skin.draw(&mut self.renderer, &mut StateMut { main, screen });
+            self.draw_skin_editor(main, &mut skin);
             self.skin = Some(skin);
             self.renderer.transform(0.0, 0.0, 1.0, 1.0);
         } else if screen.kind() != MainStateType::Config {
@@ -464,28 +588,7 @@ impl Host for NativeHost<'_> {
         if let Some(review) = self.review.take() {
             self.review = review.frame(main, &mut self.renderer);
         }
-        if let Some(editor) = &self.editor {
-            let text = editor.text.clone();
-            let title = match editor.action {
-                EditAction::Search => "Search songs",
-                EditAction::Skin(_) => "Edit text",
-            };
-            let (w, h) = (self.renderer.size.0 as f32, self.renderer.size.1 as f32);
-            self.renderer.fill(
-                Rectangle::new(w * 0.15, h * 0.38, w * 0.7, h * 0.24),
-                Color::new(0.12, 0.18, 0.26, 0.98),
-            );
-            self.draw_text(main, title, w * 0.19, h * 0.58, 24, Color::WHITE);
-            self.draw_text(main, &text, w * 0.19, h * 0.51, 20, Color::WHITE);
-            self.draw_text(
-                main,
-                "Enter to confirm / Escape to cancel",
-                w * 0.19,
-                h * 0.43,
-                16,
-                Color::GRAY,
-            );
-        }
+        self.draw_search(main);
         if let Some(font) = main.fonts.system(&main.config.messagefontpath, 18) {
             let top = self.renderer.size.1 as f32 - 10.0;
             for line in main
@@ -543,7 +646,7 @@ impl Host for NativeHost<'_> {
                     main.show_message(message, 2000, Color::WHITE, MessageScope::Everywhere);
                 }
             }
-            Request::OpenSearchInput => self.open_editor(main, String::new(), EditAction::Search),
+            Request::OpenSearchInput => self.open_editor(main, "", EditAction::Search),
             _ => {}
         }
     }
@@ -600,8 +703,10 @@ pub fn run(
         },
         root,
     );
+    let ime = Ime::new(video, renderer.canvas.window());
     let host = NativeHost {
         renderer,
+        ime,
         video: video.clone(),
         skin: None,
         kind: None,
@@ -652,6 +757,7 @@ pub fn run(
             controller.host.event(&event, &mut controller.main);
             input.event(&mut controller.main, &event, timer.ticks());
         }
+        controller.host.finish_events(&mut controller.main);
         let window = controller.host.renderer.canvas.window();
         input.end_frame(&mut controller.main, window, &mouse);
         let devices = &controller.main.devices;

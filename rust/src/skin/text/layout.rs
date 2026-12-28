@@ -268,6 +268,24 @@ impl Layout {
         self.lines.iter().all(|line| line.glyphs.is_empty())
     }
 
+    /// 1行目の各文字の左端と、最後の文字の後の位置
+    pub fn pens(&self) -> Vec<f32> {
+        let Some(line) = self.lines.first() else {
+            return vec![0.0];
+        };
+        let mut pen = line.x;
+        let pens = line.glyphs.iter().zip(&line.advances);
+        let mut pens: Vec<_> = pens
+            .map(|(_, advance)| {
+                pen += advance;
+                pen
+            })
+            .collect();
+        let last = line.glyphs.last().map_or(0, |glyph| glyph.xadvance);
+        pens.push(pen + last as f32 * self.scale.0);
+        pens
+    }
+
     /// 描く画像と範囲。`(x, y)` は1行目の上端の左
     pub fn glyphs(&self, x: f32, y: f32) -> impl Iterator<Item = (&Glyph, Rectangle)> {
         let y = y + self.ascent;

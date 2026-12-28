@@ -323,6 +323,7 @@ dependencies = [
  "nanomp3-core",
  "owned_ttf_parser",
  "rars",
+ "raw-window-handle",
  "regex",
  "rfd",
  "rusqlite",
@@ -1960,6 +1961,7 @@ dependencies = [
  "bitflags 1.3.2",
  "lazy_static",
  "libc",
+ "raw-window-handle",
  "sdl2-sys",
 ]
 

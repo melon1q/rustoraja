@@ -8,7 +8,7 @@ publish = false
 
 [features]
 default = ["native"]
-native = ["dep:sdl2", "dep:rfd", "dep:tempfile", "dep:midir"]
+native = ["dep:sdl2", "dep:rfd", "dep:tempfile", "dep:midir", "dep:raw-window-handle", "sdl2/raw-window-handle"]
 
 [[bin]]
 name = "rustoraja"
@@ -50,7 +50,8 @@ tempfile = { version = "3.27.0", optional = true }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Storage_FileSystem", "Win32_UI_Input_Ime"] }
+raw-window-handle = { version = "0.6", optional = true }
 midir = { version = "0.10", optional = true }
 
 # The golden files hold several megabytes of calls

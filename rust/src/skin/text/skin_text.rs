@@ -129,6 +129,8 @@ pub struct SkinText {
     pub is_wrapping: bool,
     pub is_editable: bool,
     pub writer: Option<Writer<String>>,
+    /// 文字を入力している間は、入力欄が代わりに描く
+    pub is_being_edited: bool,
     effects: TextEffects,
     text: String,
     layouts: RefCell<Layouts>,
@@ -146,6 +148,7 @@ impl SkinText {
             is_wrapping: false,
             is_editable: false,
             writer: None,
+            is_being_edited: false,
             effects: TextEffects::default(),
             text: String::new(),
             layouts: RefCell::default(),
@@ -196,6 +199,16 @@ impl SkinText {
             x: self.left(),
             ..self.placement.region
         }
+    }
+
+    /// 入力中の文字の並べ方。拡大縮小できないフォントなら `None`
+    pub fn input_layout(&self, text: &str) -> Option<Layout> {
+        let TextFont::Vector(typeface) = &self.font else {
+            return None;
+        };
+        let scale = self.font.scale(self.placement.region);
+        let (align, fit) = (TextAlign::Left, Fit::Overflow);
+        Some(Layout::new(typeface, text, (scale, scale), 0.0, align, fit))
     }
 
     fn left(&self) -> f32 {
@@ -329,6 +342,8 @@ impl SkinObject for SkinText {
     }
 
     fn draw(&mut self, canvas: &mut dyn Canvas, _state: &mut StateMut) {
-        self.draw_text(canvas, &self.text, (0.0, 0.0));
+        if !self.is_being_edited {
+            self.draw_text(canvas, &self.text, (0.0, 0.0));
+        }
     }
 }

@@ -9,6 +9,7 @@ mod key_input_log;
 mod key_states;
 pub mod keyboard;
 pub mod mouse;
+pub mod text_editor;
 
 pub use device_state::{ControllerState, DeviceState};
 pub use game_input::GameInput;

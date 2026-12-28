@@ -1,5 +1,6 @@
 mod audio;
 mod game;
+mod ime;
 mod input;
 mod ir;
 mod ir_smoke;
@@ -11,6 +12,7 @@ mod panel;
 mod render;
 mod review_panel;
 mod skin_panel;
+mod text_field;
 
 use std::path::{Path, PathBuf};
 
@@ -207,6 +209,7 @@ pub fn run() -> Result<(), String> {
     std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
     // The plugin of an account may only be missing now.
     ir_connection_manager::keep_unknown_accounts();
+    ime::show_candidates();
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let audio = sdl.audio()?;

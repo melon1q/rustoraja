@@ -95,6 +95,29 @@ impl<'a> Renderer<'a> {
         )
     }
 
+    /// The area in the units of the window.
+    pub fn window_area(&self, area: Rectangle) -> Rect {
+        let area = self.target(area);
+        let to_window = |x: f32, y: f32| {
+            let (mut window_x, mut window_y) = (0, 0);
+            // SAFETY: the renderer is live, and SDL only writes to the two variables.
+            unsafe {
+                sdl2::sys::SDL_RenderLogicalToWindow(
+                    self.canvas.raw(),
+                    x,
+                    y,
+                    &mut window_x,
+                    &mut window_y,
+                );
+            }
+            (window_x, window_y)
+        };
+        let (left, top) = to_window(area.x(), area.y());
+        let (right, bottom) = to_window(area.x() + area.width(), area.y() + area.height());
+        let size = |from: i32, to: i32| (to - from).max(1) as u32;
+        Rect::new(left, top, size(left, right), size(top, bottom))
+    }
+
     fn target(&self, area: Rectangle) -> FRect {
         let (dx, dy, sx, sy) = self.transform;
         let (x, y) = (area.x * sx + dx, area.y * sy + dy);
