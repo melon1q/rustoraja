@@ -389,7 +389,7 @@ impl<'a, 'b> Ui<'a, 'b> {
     }
 
     /// Text shortened to the width of the area. Returns whether it was shortened.
-    fn fit_text(&mut self, area: Area, text: &str, size: i32, value: u32) -> bool {
+    pub fn fit_text(&mut self, area: Area, text: &str, size: i32, value: u32) -> bool {
         if !self.is_visible(&area) {
             return false;
         }
@@ -459,19 +459,22 @@ impl<'a, 'b> Ui<'a, 'b> {
         self.enabled = true;
     }
 
-    pub fn end_page(&mut self) {
+    /// Returns the height of what was drawn on the page.
+    pub fn end_page(&mut self) -> f32 {
         self.columns(1);
         self.enabled = true;
         let Some((id, area, scroll)) = self.page.take() else {
-            return;
+            return 0.0;
         };
         self.pop_clip(true);
-        let mut height = self.cursor.y + scroll - area.y;
+        let content = self.cursor.y + scroll - area.y;
+        let mut height = content;
         // Some room below the last widget, but not if everything fits
         if height > area.h {
             height += 12.0;
         }
         self.scroll_bar(&id, area, height, scroll, 60.0);
+        content
     }
 
     /// Scrolls with the wheel and draws the bar at the right edge.

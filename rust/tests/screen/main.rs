@@ -12,6 +12,7 @@ mod preview;
 mod preview_music;
 mod result;
 mod selector;
+mod skin_adjustment;
 mod skin_config;
 mod skins;
 mod world;

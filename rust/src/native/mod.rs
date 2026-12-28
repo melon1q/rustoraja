@@ -8,6 +8,7 @@ mod midi;
 mod monitors;
 mod movie;
 mod render;
+mod skin_panel;
 
 use std::path::{Path, PathBuf};
 

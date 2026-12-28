@@ -16,7 +16,7 @@ use beatoraja::select::BarManager;
 use beatoraja::select::bar_manager::BarEnvironment;
 use beatoraja::skin::property::Writer;
 use beatoraja::skin::text::SkinText;
-use beatoraja::skin::{self, Skin, SkinConfig, SkinType};
+use beatoraja::skin::{Skin, SkinType, skin_loader};
 use beatoraja::{Config, MainContext, MainController, MainStateType, PlayerConfig};
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Scancode;
@@ -29,6 +29,7 @@ use sdl2::{Sdl, VideoSubsystem};
 use super::audio::NativeAudio;
 use super::input::Input;
 use super::render::Renderer;
+use super::skin_panel::SkinPanel;
 use super::{monitors, movie};
 
 fn make_canvas(
@@ -151,10 +152,14 @@ struct NativeHost<'a> {
     screenshot_taken: bool,
     editor: Option<Editor>,
     edit_result: Option<(EditAction, String)>,
+    panel: Option<SkinPanel>,
 }
 
 impl NativeHost<'_> {
     fn event(&mut self, event: &Event, main: &mut MainContext) {
+        if let Some(panel) = &mut self.panel {
+            panel.event(event);
+        }
         match event {
             Event::Quit { .. } => self.quit = true,
             Event::MouseMotion { x, y, .. } => {
@@ -251,6 +256,29 @@ impl NativeHost<'_> {
         main.devices.is_overlay = false;
     }
 
+    /// The skin of another screen does not know the adjusted offsets.
+    fn cancel_panel(&mut self, main: &mut MainContext) {
+        if let Some(panel) = self.panel.take() {
+            panel.close(main, None, false);
+        }
+    }
+
+    /// Opens, closes or draws the panel for adjusting the skin.
+    fn update_panel(&mut self, main: &mut MainContext, screen: &mut dyn Screen) {
+        let is_toggled = main.input.shortcuts.take(KeyboardShortcut::AdjustSkin);
+        let Some(skin) = &mut self.skin else {
+            return;
+        };
+        match self.panel.take() {
+            Some(panel) if is_toggled => panel.close(main, Some(skin), false),
+            Some(panel) => self.panel = panel.frame(main, screen, skin, &mut self.renderer),
+            None if is_toggled && self.editor.is_none() => {
+                self.panel = SkinPanel::open(main, &*screen, skin);
+            }
+            None => {}
+        }
+    }
+
     fn apply_screen_mode(&mut self, main: &mut MainContext) {
         let mode = match main.config.displaymode {
             DisplayMode::Window => DisplayMode::Borderless,
@@ -319,23 +347,11 @@ impl NativeHost<'_> {
 impl Host for NativeHost<'_> {
     fn load_skin(&mut self, main: &mut MainContext, screen: &mut dyn Screen, kind: SkinType) {
         self.close_editor(main, false);
-        let side = main.resource.effective_play_side(&main.player);
-        let chosen = main.player.skin_config(kind, side).cloned();
-        let fallback = SkinConfig::default_for(kind.battle_fallback().unwrap_or(kind).id());
-        let try_load = |config: &SkinConfig| {
-            let path = Path::new(config.path.as_deref()?);
-            skin::load(path, kind, &config.properties, StateRef { main, screen })
-        };
-        let loaded = chosen
-            .as_ref()
-            .and_then(try_load)
-            .or_else(|| try_load(&fallback));
-        self.skin = loaded.map(|mut skin| {
-            skin.state.credit = Some((skin.header.name.clone(), skin.header.author.clone()));
-            main.skin = skin.state.clone();
-            skin.prepare(&mut StateMut { main, screen });
-            skin
-        });
+        self.cancel_panel(main);
+        self.skin = skin_loader::load_for(main, &*screen, kind);
+        if let Some(skin) = &mut self.skin {
+            skin_loader::start(skin, main, screen);
+        }
         if self.skin.is_none() {
             main.show_message(
                 format!("Unable to load {} skin", kind.name()),
@@ -354,6 +370,7 @@ impl Host for NativeHost<'_> {
             self.skin = None;
             self.kind = Some(screen.kind());
             self.close_editor(main, false);
+            self.cancel_panel(main);
         }
         if main
             .input
@@ -390,7 +407,7 @@ impl Host for NativeHost<'_> {
             }
             let clicks = std::mem::take(&mut self.clicks);
             for (button, x, y) in clicks {
-                if self.editor.is_some() {
+                if self.editor.is_some() || self.panel.is_some() {
                     continue;
                 }
                 let (x, y) = self.renderer.logical_mouse(x, y);
@@ -411,7 +428,7 @@ impl Host for NativeHost<'_> {
                     skin.mouse_pressed(&mut StateMut { main, screen }, button as i32, x, y);
                 }
             }
-            if self.drag && self.editor.is_none() {
+            if self.drag && self.editor.is_none() && self.panel.is_none() {
                 let (x, y) = main.mouse;
                 skin.mouse_dragged(&mut StateMut { main, screen }, 0, x, y);
             }
@@ -430,6 +447,7 @@ impl Host for NativeHost<'_> {
             );
         }
         screen.draw_fallback(main, &mut self.renderer);
+        self.update_panel(main, screen);
         if let Some(editor) = &self.editor {
             let text = editor.text.clone();
             let title = match editor.action {
@@ -480,6 +498,10 @@ impl Host for NativeHost<'_> {
             self.screenshot(main, screen);
         }
         self.renderer.present();
+    }
+
+    fn is_blocking_input(&self) -> bool {
+        self.panel.is_some()
     }
 
     fn handle(&mut self, main: &mut MainContext, request: Request) {
@@ -578,6 +600,7 @@ pub fn run(
         screenshot_taken: false,
         editor: None,
         edit_result: None,
+        panel: None,
     };
     let mut controller = MainController::new(main, host, bars, &launch);
     controller.config_screens = vec![

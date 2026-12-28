@@ -270,6 +270,8 @@ pub trait PlayView {
         skin: &LaneSkin,
         canvas: &mut dyn LaneCanvas,
     );
+    /// 画面を続けたままスキンを入れ替えた。スキンから作ったものを作り直す
+    fn skin_replaced(&mut self, _note_expansion_rate: [i32; 2]) {}
 }
 
 /// リプレイの保存状態

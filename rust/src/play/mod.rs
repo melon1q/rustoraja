@@ -41,6 +41,7 @@ mod scoring_eligibility;
 mod secondary_judging;
 pub mod secondary_judging_group;
 mod secondary_scoring_rule;
+pub mod skin_adjustment;
 mod skin_bga;
 mod skin_gauge;
 mod skin_hidden;

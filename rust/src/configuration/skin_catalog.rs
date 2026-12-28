@@ -46,6 +46,12 @@ fn for_fewer_keys(header: &SkinHeader) -> Option<SkinHeader> {
     Some(header)
 }
 
+/// 種類の画面で使えるスキンか
+pub fn supports(header: &SkinHeader, kind: SkinType) -> bool {
+    let fewer = || for_fewer_keys(header).and_then(|header| header.skin_type);
+    header.skin_type == Some(kind) || fewer() == Some(kind)
+}
+
 /// ファイルのスキン。使える種類が複数あれば、それぞれを返す。読めなければ空
 pub fn load_file(path: &Path, root: &str) -> Vec<SkinHeader> {
     let Some(header) = skin::load_header(path, root) else {

@@ -14,6 +14,7 @@ pub mod skin_config;
 pub mod skin_customization;
 pub mod skin_files;
 pub mod skin_header;
+pub mod skin_loader;
 pub mod skin_property;
 pub mod skin_property_mapper;
 mod skin_type;

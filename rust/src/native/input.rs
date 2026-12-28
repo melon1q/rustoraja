@@ -548,7 +548,7 @@ impl Input {
                 precise_y,
                 direction,
                 ..
-            } => {
+            } if !main.devices.is_overlay => {
                 let direction = if direction == sdl2::mouse::MouseWheelDirection::Flipped {
                     -1.0
                 } else {

@@ -247,6 +247,11 @@ impl Skin {
         })
     }
 
+    /// 次に描くときに、全体の位置と拡大率を決め直す
+    pub fn reset_transform(&mut self) {
+        self.transform = None;
+    }
+
     /// 頼まれた操作を実行する
     fn run_calls(&mut self, state: &mut StateMut) {
         for _ in 0..SkinCalls::LIMIT {

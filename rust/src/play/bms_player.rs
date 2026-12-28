@@ -299,7 +299,7 @@ impl Stage {
             controls: controls.collect(),
             beams: KeyBeamProcessor::new(&lane_property),
             lane_property,
-            rhythm: RhythmTimerProcessor::new(model, skin.note_expansion_rate != [100, 100]),
+            rhythm: rhythm_timer(model, skin.note_expansion_rate),
         })
     }
 
@@ -322,6 +322,11 @@ impl Stage {
         let is_end = |player| self.judge.past_notes(player) == self.judge.score(player).notes;
         is_end(0) && (!self.judge.is_battle() || is_end(1))
     }
+}
+
+/// 拡大率を変えるスキンだけが、4分のタイミングを使う
+fn rhythm_timer(model: &BmsModel, note_expansion_rate: [i32; 2]) -> RhythmTimerProcessor {
+    RhythmTimerProcessor::new(model, note_expansion_rate != [100, 100])
 }
 
 /// 曲の終わりに達したか
@@ -552,7 +557,10 @@ impl BmsPlayer {
         }
         start_neutral_timers(main);
         self.enable_controls(false);
-        self.practice.process_input(&mut main.input, main.now);
+        // 上に出した設定画面の操作で、練習の設定を変えない
+        if !main.devices.is_overlay {
+            self.practice.process_input(&mut main.input, main.now);
+        }
         if main.input.is_pressed(0) && self.is_loaded(main, skin) {
             self.enable_controls(true);
             self.start_practice(main, skin);
@@ -1320,6 +1328,12 @@ impl PlayView for BmsPlayer {
 
     fn state(&self) -> PlayState {
         self.state
+    }
+
+    fn skin_replaced(&mut self, note_expansion_rate: [i32; 2]) {
+        if let (Some(setup), Some(stage)) = (&self.setup, &mut self.stage) {
+            stage.rhythm = rhythm_timer(&setup.model, note_expansion_rate);
+        }
     }
 
     fn mode(&self) -> Option<KeyMode> {

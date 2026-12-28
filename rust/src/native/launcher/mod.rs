@@ -10,7 +10,7 @@ mod resource;
 mod skin;
 mod smoke;
 mod table_editor;
-mod ui;
+pub(super) mod ui;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};

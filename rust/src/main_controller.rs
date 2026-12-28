@@ -40,6 +40,11 @@ pub trait Host {
     /// 画面を描き、マウスの操作をスキンに渡す
     fn draw(&mut self, _main: &mut MainContext, _screen: &mut dyn Screen) {}
 
+    /// 画面の上に出した設定画面が、操作を受け取っているか
+    fn is_blocking_input(&self) -> bool {
+        false
+    }
+
     /// ウィンドウ、クリップボード、終了など、アプリ全体の要求
     fn handle(&mut self, main: &mut MainContext, request: Request);
 }
@@ -318,12 +323,17 @@ impl<H: Host> MainController<H> {
             screen.render(main);
         }
         self.process_requests();
+        // 設定画面を閉じるフレームの操作も、画面に渡さない
+        let was_blocking = self.host.is_blocking_input();
         if let Some((main, screen, host)) = self.parts() {
             host.draw(main, screen);
         }
         self.process_downloads();
         if is_new {
-            if let Some((main, screen, _)) = self.parts() {
+            if !was_blocking
+                && !self.host.is_blocking_input()
+                && let Some((main, screen, _)) = self.parts()
+            {
                 screen.input(main);
             }
             self.process_requests();

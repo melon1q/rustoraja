@@ -13,13 +13,15 @@ use crate::message_queue::{MessageQueue, MessageScope};
 use crate::play::{PomyuCharaProcessor, TargetProperty};
 use crate::player_resource::ResourceEnvironment;
 use crate::select::bar::{Bar, SongLibrary};
-use crate::skin::SkinCalls;
 use crate::skin::object::SkinOffset;
 use crate::skin::skin_property;
 use crate::skin::text::Fonts;
+use crate::skin::{SkinCalls, SkinType};
 use crate::song::{SongData, SongDatabaseAccessor};
 use crate::system_sound_manager::{SoundType, SystemSoundManager};
-use crate::{Config, MainStateType, PlayerConfig, PlayerResource, RivalDataAccessor, TimerManager};
+use crate::{
+    Config, MainStateType, PlaySide, PlayerConfig, PlayerResource, RivalDataAccessor, TimerManager,
+};
 
 pub const VERSION: &str = "beatoraja 0.9.0";
 
@@ -78,6 +80,8 @@ pub struct PlaySkinState {
     pub is_flip_side: bool,
     /// プラクティスの設定をスキンが描く
     pub has_practice: bool,
+    /// 使っている設定の場所。デフォルトのスキンで代用していれば `None`
+    pub settings: Option<(SkinType, PlaySide)>,
     pub pomyu: PomyuCharaProcessor,
 }
 
@@ -94,6 +98,7 @@ impl Default for PlaySkinState {
             note_expansion_rate: [100, 100],
             is_flip_side: false,
             has_practice: false,
+            settings: None,
             pomyu: PomyuCharaProcessor::default(),
         }
     }
