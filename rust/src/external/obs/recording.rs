@@ -168,8 +168,109 @@ fn is_same_file(first: &Path, second: &Path) -> io::Result<bool> {
     Ok((first.dev(), first.ino()) == (second.dev(), second.ino()))
 }
 
-/// The identity of a file is not available from the standard library, so the file is kept.
-#[cfg(not(unix))]
+/// Volumes that give no identity return an error, so their files are kept.
+#[cfg(windows)]
+fn is_same_file(first: &Path, second: &Path) -> io::Result<bool> {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx,
+    };
+
+    // The identity is certain only while the file is open. A link is not followed.
+    let open = |path: &Path| {
+        let mut options = OpenOptions::new();
+        options.access_mode(0);
+        options
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+    };
+    let identity = |file: &fs::File| {
+        let mut info = FILE_ID_INFO::default();
+        let size = size_of::<FILE_ID_INFO>() as u32;
+        // SAFETY: the handle is open during the call, and `info` is as large as `size` says.
+        let is_known = unsafe {
+            let info = (&raw mut info).cast();
+            GetFileInformationByHandleEx(file.as_raw_handle(), FileIdInfo, info, size)
+        };
+        if is_known == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((info.VolumeSerialNumber, info.FileId.Identifier))
+    };
+    let (first, second) = (open(first)?, open(second)?);
+    Ok(identity(&first)? == identity(&second)?)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn is_same_file(_first: &Path, _second: &Path) -> io::Result<bool> {
     Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A recording that has stopped, and its file
+    fn stopped(directory: &Path) -> (Recording, PathBuf) {
+        let mut recording = Recording {
+            started: true,
+            acknowledged: true,
+            ..Recording::default()
+        };
+        recording.capture_directory(directory.to_str().unwrap());
+        recording.mark_requested();
+        let path = directory.join("play.mkv");
+        fs::write(&path, "play").unwrap();
+        recording.stop_path = Some(path.to_str().unwrap().to_owned());
+        recording.capture_stopped_file();
+        assert!(recording.output.is_some());
+        (recording, path)
+    }
+
+    #[test]
+    fn only_links_to_the_same_file_are_the_same() {
+        let root = tempfile::tempdir().unwrap();
+        let [file, link, copy] = ["file", "link", "copy"].map(|name| root.path().join(name));
+        fs::write(&file, "play").unwrap();
+        fs::hard_link(&file, &link).unwrap();
+        fs::copy(&file, &copy).unwrap();
+        assert!(is_same_file(&file, &link).unwrap());
+        assert!(!is_same_file(&file, &copy).unwrap());
+        assert!(is_same_file(&file, &root.path().join("missing")).is_err());
+    }
+
+    #[test]
+    fn a_recording_is_deleted_with_its_link() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut recording, path) = stopped(root.path());
+        recording.delete_owned_file();
+        recording.release_identity();
+        assert!(!path.exists());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_file_that_took_the_place_of_the_recording_is_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut recording, path) = stopped(root.path());
+        let times = fs::metadata(&path).unwrap();
+        fs::rename(&path, root.path().join("moved.mkv")).unwrap();
+        fs::write(&path, "mine").unwrap();
+        // Only the identity tells the two apart.
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(times.modified().unwrap()).unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::FileTimesExt;
+            let created = fs::FileTimes::new().set_created(times.created().unwrap());
+            file.set_times(created).unwrap();
+        }
+        drop(file);
+        recording.delete_owned_file();
+        recording.release_identity();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+        assert!(root.path().join("moved.mkv").exists());
+    }
 }
