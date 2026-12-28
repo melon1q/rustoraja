@@ -22,7 +22,7 @@ const NOTES: [(usize, i64); 6] = [
     (6, 4000),
 ];
 
-fn select(world: &mut World, title: &str, mode: BmsPlayerMode) {
+pub fn select(world: &mut World, title: &str, mode: BmsPlayerMode) {
     let songs = world.main.database().songs_by("title", title);
     let song = songs.iter().min_by_key(|song| song.level).unwrap();
     let path = song.path().unwrap().to_owned();
@@ -30,7 +30,7 @@ fn select(world: &mut World, title: &str, mode: BmsPlayerMode) {
     assert!(resource.set_bms_file(environment, Path::new(&path), mode));
 }
 
-fn enter(world: &mut World, player: &mut BmsPlayer) {
+pub fn enter(world: &mut World, player: &mut BmsPlayer) {
     world.main.skin.fadeout = 100;
     world.main.skin.play = Some(PlaySkinState {
         load_start: 100,

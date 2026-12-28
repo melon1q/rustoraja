@@ -82,6 +82,7 @@ impl Skin {
             objects: Vec::new(),
             state: SkinState {
                 scene: 3_600_000 * 24,
+                source_size: (source.width() as f32, source.height() as f32),
                 ..SkinState::default()
             },
             options: BTreeMap::new(),
@@ -110,6 +111,10 @@ impl Skin {
     }
 
     /// 指定した種類の部品
+    pub fn objects_mut(&mut self) -> &mut [Box<dyn SkinObject>] {
+        &mut self.objects
+    }
+
     pub fn objects_of<T: SkinObject>(&mut self) -> impl Iterator<Item = &mut T> {
         let objects = self.objects.iter_mut();
         objects.filter_map(|object| (&mut **object as &mut dyn Any).downcast_mut())

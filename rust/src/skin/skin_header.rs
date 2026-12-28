@@ -111,6 +111,10 @@ impl CustomNumber {
             value: default,
         }
     }
+
+    pub fn clamp(&self, value: i32) -> i32 {
+        value.clamp(self.min, self.max)
+    }
 }
 
 /// カテゴリーに入るもの。ヘッダーの一覧の中の番号

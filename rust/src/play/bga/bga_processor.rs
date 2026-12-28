@@ -100,6 +100,10 @@ pub struct BgaProcessor {
 }
 
 impl BgaProcessor {
+    pub fn movie_loader(&self) -> MovieLoader {
+        self.movie_loader.clone()
+    }
+
     pub fn new(config: &Config, movie_loader: Option<MovieLoader>) -> Self {
         let max_generation = config.song_resource_gen.max(1);
         Self {

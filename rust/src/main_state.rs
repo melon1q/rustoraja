@@ -1,15 +1,18 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use crate::bms::model::{BmsModel, Mode};
 use crate::ir::RankingData;
 use crate::play::secondary_judging_group::GaugeHistory;
 use crate::play::{
-    GrooveGauge, JudgeAlgorithm, JudgeManager, LaneCanvas, LaneRenderer, LaneSkin,
-    PracticeConfiguration, ScoringInfo, SecondaryScoringRule,
+    GrooveGauge, JudgeAlgorithm, JudgeManager, KeyDensityRegistry, KeyPressLog, KeyPressStats,
+    LaneCanvas, LaneRenderer, LaneSkin, PracticeConfiguration, ScoringInfo, SecondaryScoringRule,
 };
 use crate::result::TimingDistribution;
+use crate::select::BarList;
 use crate::select::bar::Bar;
 use crate::skin::SkinType;
+use crate::skin::object::{Canvas, Placement};
 use crate::song::SongData;
 use crate::{
     BmsPlayerMode, CourseDataConstraint, MainContext, MainStateType, PlayConfig, PlayerConfig,
@@ -73,6 +76,15 @@ pub trait Screen {
     ) {
     }
 
+    /// 選んでいるスキンの見本を描く(スキン設定画面)
+    fn draw_preview(
+        &mut self,
+        _main: &mut MainContext,
+        _canvas: &mut dyn Canvas,
+        _placement: &Placement,
+    ) {
+    }
+
     /// 画面を離れる
     fn shutdown(&mut self, _main: &mut MainContext) {}
 
@@ -120,6 +132,15 @@ pub trait Screen {
 /// 選曲画面
 pub trait SelectView {
     fn selected_bar(&self) -> Option<&Arc<Bar>>;
+    fn bar_list(&self) -> BarList<'_>;
+    /// クリックで開いたパネルの番号。無ければ 0
+    fn click_panel(&self) -> i32;
+    /// マウスで選んだバーを開くか、プレイする
+    fn open_bar(&mut self, main: &mut MainContext, bar: &Arc<Bar>);
+    /// 今のフォルダを閉じる
+    fn close_folder(&mut self, main: &mut MainContext);
+    /// 指定したバーでライバルのスコアを比べられるか
+    fn can_compare_rival_with(&self, main: &MainContext, bar: &Bar) -> bool;
     fn directory_text(&self) -> &str;
     fn selected_position(&self) -> f32;
     /// 選択位置を動かし、選択中のバーに合わせて表示を更新する
@@ -222,6 +243,10 @@ pub trait PlayView {
     fn playtime(&self) -> i32;
     fn practice(&self) -> &PracticeConfiguration;
     fn practice_mut(&mut self) -> &mut PracticeConfiguration;
+    fn key_press_log(&self) -> &KeyPressLog;
+    fn key_press_stats(&self) -> &RefCell<KeyPressStats>;
+    /// 打鍵密度などの計算。スキンが読み込み時に登録する
+    fn key_density(&self) -> &RefCell<KeyDensityRegistry>;
     /// BATTLE か
     fn is_battle(&self) -> bool;
     fn is_poor_layer_showing(&self, main: &MainContext, player: usize) -> bool;

@@ -6,7 +6,7 @@ use chrono::{DateTime, Local, TimeZone};
 use crate::audio::AudioDriver;
 use crate::download::{DownloadRequest, SongDownloadService, SubmitResult};
 use crate::graphics::Color;
-use crate::input::GameInput;
+use crate::input::{DeviceState, GameInput};
 use crate::ir::{IrStatus, RankingDataCache, SharedRanking};
 use crate::java_random::JavaRandom;
 use crate::message_queue::{MessageQueue, MessageScope};
@@ -57,7 +57,7 @@ pub enum Request {
 }
 
 /// プレイスキンの、画面の進み方に関わる設定
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PlaySkinState {
     /// 読み込みを始めるまでと、読み込みの最短の時間(ms)
     pub load_start: i64,
@@ -81,11 +81,31 @@ pub struct PlaySkinState {
     pub pomyu: PomyuCharaProcessor,
 }
 
+impl Default for PlaySkinState {
+    fn default() -> Self {
+        Self {
+            load_start: 0,
+            load_end: 0,
+            play_start: 0,
+            close: 0,
+            finish_margin: 0,
+            judge_regions: 0,
+            bomb_judge: 1,
+            note_expansion_rate: [100, 100],
+            is_flip_side: false,
+            has_practice: false,
+            pomyu: PomyuCharaProcessor::default(),
+        }
+    }
+}
+
 /// 画面から見える、表示中のスキンの状態
 #[derive(Debug, Clone, Default)]
 pub struct SkinState {
     /// 名前と作者。スキンがなければ `None`
     pub credit: Option<(String, String)>,
+    /// スキンの元の大きさ
+    pub source_size: (f32, f32),
     /// 入力を受け付けるまでの時間(ms)
     pub input: i64,
     /// シーンの時間(ms)
@@ -98,6 +118,20 @@ pub struct SkinState {
     pub is_editing_text: bool,
     /// プレイスキンでなければ `None`
     pub play: Option<PlaySkinState>,
+    /// スキン設定画面のスキンでなければ `None`
+    pub configuration: Option<ConfigurationSkinState>,
+}
+
+/// スキン設定画面のスキンの設定
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConfigurationSkinState {
+    /// 見本に使う譜面
+    pub sample_bms: Vec<String>,
+    /// 最初に選ぶスキンの種類
+    pub default_category: i32,
+    /// 一度に見せる項目の数
+    pub property_count: usize,
+    pub offset_style: i32,
 }
 
 /// 全ての画面が共有するもの
@@ -124,6 +158,7 @@ pub struct MainContext {
     pub fonts: Fonts,
     /// スキンの座標でのマウスの位置
     pub mouse: (i32, i32),
+    pub devices: DeviceState,
     pub rankings: RankingDataCache<SharedRanking>,
     pub random: JavaRandom,
     /// 画面の更新の頻度(Hz)。分からなければ 0
@@ -171,6 +206,7 @@ impl MainContext {
             skin_calls: SkinCalls::default(),
             fonts: Fonts::default(),
             mouse: (0, 0),
+            devices: DeviceState::default(),
             rankings: RankingDataCache::default(),
             random: JavaRandom::from_entropy(),
             refresh_rate: 0,

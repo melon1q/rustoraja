@@ -8,7 +8,7 @@ use super::bar_manager::{BarEnvironment, RivalSelection, Target};
 use super::select_input::SelectInput;
 use super::selection_graph_loader::SelectionGraphLoader;
 use super::selection_images::SelectionImages;
-use super::{BarManager, BarSorter, ChartReplicationMode};
+use super::{BarList, BarManager, BarSorter, ChartReplicationMode};
 use crate::bms::model::Mode;
 use crate::graphics::Color;
 use crate::input::keyboard::keyboard_shortcut::MASK_CTRL;
@@ -1012,6 +1012,29 @@ impl Screen for MusicSelector {
 impl SelectView for MusicSelector {
     fn selected_bar(&self) -> Option<&Arc<Bar>> {
         self.selected()
+    }
+
+    fn bar_list(&self) -> BarList<'_> {
+        BarList {
+            bars: &self.bars,
+            scroll: &self.input.bar_scroll,
+        }
+    }
+
+    fn click_panel(&self) -> i32 {
+        Self::click_panel(self)
+    }
+
+    fn open_bar(&mut self, main: &mut MainContext, bar: &Arc<Bar>) {
+        self.open(main, bar);
+    }
+
+    fn close_folder(&mut self, main: &mut MainContext) {
+        Self::close_folder(self, main);
+    }
+
+    fn can_compare_rival_with(&self, main: &MainContext, bar: &Bar) -> bool {
+        Self::can_compare_rival_with(self, main, bar)
     }
 
     fn directory_text(&self) -> &str {

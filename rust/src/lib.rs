@@ -5,6 +5,7 @@
 
 pub mod audio;
 pub mod bms;
+pub mod configuration;
 pub mod decide;
 pub mod download;
 pub mod external;

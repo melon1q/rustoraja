@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use super::control_input_processor::{ControlContext, ControlInputProcessor};
@@ -86,9 +87,9 @@ pub struct BmsPlayer {
     /// 打鍵ログ。判定が記録し、描画の前に取り込む / Key press log, taken in before each frame is drawn
     pub key_press_log: KeyPressLog,
     /// 打鍵数の累計と今日の分 / Total and today's key presses
-    pub key_press_stats: KeyPressStats,
+    pub key_press_stats: RefCell<KeyPressStats>,
     /// 打鍵密度などの計算。スキンが読み込み時に登録する / density computations, registered by the skin while it loads
-    pub key_density: KeyDensityRegistry,
+    pub key_density: RefCell<KeyDensityRegistry>,
     run: JudgeRun,
     play_time: PlayTimeTracker,
     clock: PlayClock,
@@ -337,8 +338,8 @@ impl BmsPlayer {
             score: ScoreDataProperty::new(),
             practice: PracticeConfiguration::new("practice"),
             key_press_log: KeyPressLog::new(),
-            key_press_stats: KeyPressStats::default(),
-            key_density: KeyDensityRegistry::new(),
+            key_press_stats: RefCell::default(),
+            key_density: RefCell::default(),
             run: JudgeRun::default(),
             play_time: PlayTimeTracker::default(),
             clock: PlayClock::default(),
@@ -899,6 +900,7 @@ impl BmsPlayer {
         let play_data = Some(&*main.library.play_data);
         let started_at = main.timer.get(TIMER_PLAY).unwrap_or(i64::MIN);
         self.key_press_stats
+            .get_mut()
             .save(play_data, &mut self.key_press_log, started_at);
         if let Some(secondary) = secondary {
             let results = secondary.finish(self.state == PlayState::Finished);
@@ -1101,7 +1103,7 @@ impl BmsPlayer {
         if let Some(started_at) = main.timer.get(TIMER_PLAY) {
             self.key_press_log.drain(started_at);
             let now = main.timer.now_micro_time();
-            self.key_density.update(&self.key_press_log, now);
+            self.key_density.get_mut().update(&self.key_press_log, now);
         }
     }
 }
@@ -1164,6 +1166,7 @@ impl Screen for BmsPlayer {
         let mode = play_mode(main).mode;
         let is_counted = matches!(mode, Mode::Play | Mode::Practice);
         self.key_press_stats
+            .get_mut()
             .load(Some(&main.library.play_data), is_counted);
         if mode == Mode::Practice {
             let notes = setup.model.total_notes() as i32;
@@ -1344,6 +1347,18 @@ impl PlayView for BmsPlayer {
 
     fn practice_mut(&mut self) -> &mut PracticeConfiguration {
         &mut self.practice
+    }
+
+    fn key_press_log(&self) -> &KeyPressLog {
+        &self.key_press_log
+    }
+
+    fn key_press_stats(&self) -> &RefCell<KeyPressStats> {
+        &self.key_press_stats
+    }
+
+    fn key_density(&self) -> &RefCell<KeyDensityRegistry> {
+        &self.key_density
     }
 
     fn is_battle(&self) -> bool {

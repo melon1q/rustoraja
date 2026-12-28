@@ -70,11 +70,22 @@ type EventFunction = dyn Fn(&mut StateMut, i32, i32);
 
 /// スキンから起こす操作
 #[derive(Clone)]
-pub struct Event(Rc<EventFunction>);
+pub struct Event {
+    run: Rc<EventFunction>,
+    id: Option<i32>,
+}
 
 impl Event {
     pub fn from_function(run: impl Fn(&mut StateMut, i32, i32) + 'static) -> Self {
-        Self(Rc::new(run))
+        Self {
+            run: Rc::new(run),
+            id: None,
+        }
+    }
+
+    /// 番号で作ったものなら、その番号
+    pub fn id(&self) -> Option<i32> {
+        self.id
     }
 
     fn builtin(run: Run, param: i32) -> Self {
@@ -90,7 +101,7 @@ impl Event {
             Some(pattern.event(index))
         });
         let entry = || ENTRIES.iter().find(|entry| entry.id == id);
-        pattern
+        let event = pattern
             .or_else(|| entry().map(|entry| Self::builtin(entry.run, entry.param)))
             .unwrap_or_else(|| {
                 Self::from_function(move |state, arg1, arg2| {
@@ -98,7 +109,11 @@ impl Event {
                         state.screen.execute_event(state.main, id, arg1, arg2);
                     }
                 })
-            })
+            });
+        Self {
+            id: Some(id),
+            ..event
+        }
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -113,7 +128,7 @@ impl Event {
     }
 
     pub fn exec(&self, state: &mut StateMut, arg1: i32, arg2: i32) {
-        (self.0)(state, arg1, arg2);
+        (self.run)(state, arg1, arg2);
     }
 }
 

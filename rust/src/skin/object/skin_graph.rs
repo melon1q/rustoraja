@@ -7,7 +7,7 @@ use crate::skin::property::FloatProperty;
 pub struct SkinGraph {
     placement: Placement,
     source: SkinSource,
-    value: Option<FloatProperty>,
+    pub value: Option<FloatProperty>,
     /// 上に伸びるか。そうでなければ右に伸びる
     pub is_vertical: bool,
     current: Frame,

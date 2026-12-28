@@ -13,7 +13,7 @@ pub struct SkinNumber {
     images: Animation<Digits>,
     /// マイナス値用イメージ
     minus_images: Option<Animation<Digits>>,
-    value: Option<IntegerProperty>,
+    pub value: Option<IntegerProperty>,
     /// 表示桁数
     pub digits: usize,
     /// 1: 0 で埋める、2: 裏ゼロで埋める

@@ -6,7 +6,7 @@ use std::thread::{self, JoinHandle};
 use crate::audio::AudioDriver;
 use crate::bms::model::BmsModel;
 use crate::graphics::{Picture, Pixmap, Texture, TextureRegion};
-use crate::play::bga::BgaProcessor;
+use crate::play::bga::{BgaProcessor, MovieLoader};
 use crate::song::{SongResource, resource_resolver, song_utils};
 use crate::{BmsPlayerMode, Config, Mode};
 
@@ -41,6 +41,7 @@ fn region(pixmap: Arc<Pixmap>) -> TextureRegion {
 pub struct BmsResource {
     audio: Arc<dyn AudioDriver>,
     audio_loaders: VecDeque<JoinHandle<()>>,
+    movie_loader: MovieLoader,
     bga: Arc<Mutex<BgaProcessor>>,
     bga_aborted: Arc<AtomicBool>,
     is_bga_on: Arc<AtomicBool>,
@@ -52,8 +53,14 @@ pub struct BmsResource {
 }
 
 impl BmsResource {
+    /// 動画を開くもの
+    pub fn movie_loader(&self) -> &MovieLoader {
+        &self.movie_loader
+    }
+
     pub fn new(audio: Arc<dyn AudioDriver>, bga: BgaProcessor) -> Self {
         Self {
+            movie_loader: bga.movie_loader(),
             audio,
             audio_loaders: VecDeque::new(),
             bga_aborted: bga.abort_flag(),

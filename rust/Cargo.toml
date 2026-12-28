@@ -30,6 +30,9 @@ tungstenite = { version = "0.30.0", default-features = false, features = ["hands
 ab_glyph = "0.2.33"
 owned_ttf_parser = "0.25.3"
 sys-locale = "0.3.2"
+mlua = { version = "0.12", default-features = false, features = ["lua52", "vendored"] }
+scoped-tls-hkt = "0.1.5"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
 
 # The golden files hold several megabytes of calls
 [profile.dev]

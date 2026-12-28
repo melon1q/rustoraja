@@ -85,6 +85,6 @@ pub use skin_bga::SkinBga;
 pub use skin_gauge::{GaugeAnimation, SkinGauge};
 pub use skin_hidden::SkinHidden;
 pub use skin_judge::SkinJudge;
-pub use skin_note::{LANE_LONG_IMAGES, LaneLines, LaneSource, SkinNote};
+pub use skin_note::{LANE_LONG_IMAGES, LaneLines, LaneSource, NoteSources, SkinNote};
 pub use skin_practice::SkinPractice;
 pub use target_property::TargetProperty;

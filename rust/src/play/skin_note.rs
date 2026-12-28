@@ -16,14 +16,14 @@ pub const LANE_LONG_IMAGES: usize = 10;
 const LABEL_SIZE: i32 = 18;
 
 /// 1レーンのノーツ画像
-struct NoteSources {
-    note: SkinSource,
-    long: [SkinSource; LANE_LONG_IMAGES],
-    mine: SkinSource,
+pub struct NoteSources {
+    pub note: SkinSource,
+    pub long: [SkinSource; LANE_LONG_IMAGES],
+    pub mine: SkinSource,
     /// 不可視ノーツ画像
-    hidden: SkinSource,
+    pub hidden: SkinSource,
     /// 処理済ノーツ画像
-    processed: SkinSource,
+    pub processed: SkinSource,
 }
 
 /// 今の画像
@@ -122,7 +122,8 @@ impl LaneLines {
 pub struct SkinNote {
     placement: Placement,
     lanes: Vec<SkinLane>,
-    sources: Vec<NoteSources>,
+    /// レーンごとの画像
+    pub sources: Vec<NoteSources>,
     frames: Vec<NoteFrames>,
     pub lines: LaneLines,
     /// プレイヤーごとのレーンの範囲
@@ -135,7 +136,10 @@ impl SkinNote {
     /// `width`: スキンの幅
     pub fn new(lanes: Vec<LaneSource>, width: f32) -> Self {
         let mut placement = Placement::default();
-        placement.add_destination(DestinationEntry::default());
+        placement.add_destination(DestinationEntry {
+            color: [255, 255, 255, 0],
+            ..DestinationEntry::default()
+        });
         let (mut areas, mut sources) = (Vec::new(), Vec::new());
         for lane in lanes {
             areas.push(SkinLane {

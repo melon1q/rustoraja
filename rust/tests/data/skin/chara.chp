@@ -1,0 +1,40 @@
+#CharName	Test//comment
+#CharBMP	chara.png
+#CharBMP2P	chara2.png
+#CharTex	chara2.png
+#CharFace	chara.png
+#SelectCG	chara.png
+#CharFaceUpperSize	1	2	30	31
+#CharFaceAllSize	3	4	50	51
+#Anime	50
+#Size	100	120
+#Frame	1	100
+#Flame	6	40
+#Frame	8	0
+#Loop	7	2
+#Loop	10	50
+#Loop	15	0
+#00	0	0	10	12
+#01	10	0	20	22
+#02	0	20	30	30
+#03	30	30	20	20
+#0A	5	6	40	60
+#0b	50	60	100	120
+#zZ	1	1	0	0
+
+/#04	1	1	1	1
+#Patern	1	00010203	0A0b0A0b
+#Pattern	1	0203//0A	9
+#Pattern	6	000102030001	0A------0b0A	FF------00FF	00------8040
+#Pattern	7	0001020300010203
+#Pattern	7	00010203	0b--0A0b	ff80zz00
+#Pattern	8	0001	0A0b0A
+#Pattern	10	zZ01
+#Pattern	15	00010203
+#Pattern	16	0001
+#Pattern	17	0302
+#Pattern	3	03
+#Pattern	14	0201	0b--
+#Texture	1	0302	0A0A
+#Layer	1	0103	0A0b	FF10	4000
+#Layer	99	0103

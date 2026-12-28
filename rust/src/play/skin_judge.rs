@@ -11,9 +11,9 @@ const MAX_PGREAT: usize = 6;
 pub struct SkinJudge {
     placement: Placement,
     /// 文字イメージ
-    images: [Option<SkinImage>; KINDS],
+    pub images: [Option<SkinImage>; KINDS],
     /// 数字イメージ
-    counts: [Option<SkinNumber>; KINDS],
+    pub counts: [Option<SkinNumber>; KINDS],
     /// 判定表示の番号
     pub region: usize,
     /// コンボの幅の半分だけ文字を左に寄せるか
@@ -26,7 +26,10 @@ pub struct SkinJudge {
 impl SkinJudge {
     pub fn new(region: usize, shift: bool) -> Self {
         let mut placement = Placement::default();
-        placement.add_destination(DestinationEntry::default());
+        placement.add_destination(DestinationEntry {
+            color: [255, 255, 255, 0],
+            ..DestinationEntry::default()
+        });
         Self {
             placement,
             images: Default::default(),

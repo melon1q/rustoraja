@@ -12,7 +12,7 @@ pub struct SkinFloat {
     images: Animation<Digits>,
     /// マイナス値用イメージ
     minus_images: Option<Animation<Digits>>,
-    value: Option<FloatProperty>,
+    pub value: Option<FloatProperty>,
     formatter: FloatFormatter,
     /// 値の倍数
     pub gain: f32,

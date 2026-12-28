@@ -9,7 +9,7 @@ pub struct SkinImage {
     /// 描けないものは `None`
     sources: Vec<Option<SkinSource>>,
     /// 画像の番号。無ければ最初の画像
-    index: Option<IntegerProperty>,
+    pub index: Option<IntegerProperty>,
     current: Frame,
 }
 

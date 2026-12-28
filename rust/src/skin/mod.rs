@@ -2,7 +2,10 @@
 
 mod custom_objects;
 pub mod graph;
+pub mod json;
+pub mod lua;
 pub mod object;
+pub mod pomyu_chara_loader;
 pub mod property;
 #[allow(clippy::module_inception)]
 mod skin;

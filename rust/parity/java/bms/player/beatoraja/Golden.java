@@ -29,6 +29,7 @@ import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.select.BarGolden;
 import bms.player.beatoraja.select.SelectGolden;
 import bms.player.beatoraja.skin.SkinGolden;
+import bms.player.beatoraja.skin.SkinLoadGolden;
 import bms.player.beatoraja.song.SongFilesGolden;
 import bms.player.beatoraja.song.SongDatabaseGolden;
 import bms.player.beatoraja.song.SongGolden;
@@ -40,6 +41,11 @@ import bms.player.beatoraja.song.SongGolden;
 public final class Golden {
     private final StringBuilder out = new StringBuilder();
     public final Random random = new Random(20240229);
+
+    /** What was recorded so far */
+    public String text() {
+        return out.toString();
+    }
 
     /** Appends one line. "=" separates the arguments from the results. */
     public void line(Object... values) {
@@ -77,7 +83,7 @@ public final class Golden {
     public static void main(String[] args) throws IOException {
         Path directory = Path.of(args[0]);
         // Charts with warnings are intended
-        java.util.logging.Logger.getGlobal().setLevel(java.util.logging.Level.OFF);
+        if (!Boolean.getBoolean("log")) java.util.logging.Logger.getGlobal().setLevel(java.util.logging.Level.OFF);
         only = java.util.List.of(args).subList(1, args.length);
         write(directory, "chart", ChartGolden::write);
         write(directory, "ir_data", IRDataGolden::write);
@@ -106,6 +112,7 @@ public final class Golden {
         write(directory, "preview", PreviewGolden::write);
         write(directory, "pixmap", PixmapGolden::write);
         write(directory, "skin", SkinGolden::write);
+        write(directory, "skin_load", SkinLoadGolden::write);
         write(directory, "song", SongGolden::write);
         write(directory, "song_database", SongDatabaseGolden::write);
         write(directory, "song_files", SongFilesGolden::write);

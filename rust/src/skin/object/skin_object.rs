@@ -291,6 +291,19 @@ impl Placement {
         &self.destinations
     }
 
+    pub fn loop_time(&self) -> i32 {
+        self.loop_time
+    }
+
+    /// 回転の中心の番号
+    pub fn center(&self) -> i32 {
+        self.center
+    }
+
+    pub fn acceleration(&self) -> i32 {
+        self.acceleration
+    }
+
     pub fn offset_ids(&self) -> &[i32] {
         &self.offset_ids
     }

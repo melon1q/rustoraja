@@ -28,7 +28,7 @@ pub struct SkinSlider {
     pub direction: Option<Direction>,
     /// slider移動範囲
     pub range: i32,
-    value: Option<FloatProperty>,
+    pub value: Option<FloatProperty>,
     /// 値を変えられなければ `None`
     writer: Option<Writer<f32>>,
     current: Frame,

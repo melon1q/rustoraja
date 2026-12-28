@@ -1,6 +1,7 @@
 //! 入力
 
 pub mod controller;
+mod device_state;
 mod game_input;
 mod input_device;
 mod judge_event_queue;
@@ -9,6 +10,7 @@ mod key_states;
 pub mod keyboard;
 pub mod mouse;
 
+pub use device_state::{ControllerState, DeviceState};
 pub use game_input::GameInput;
 pub use input_device::InputDeviceType;
 pub use judge_event_queue::{JudgeEventQueue, KeyEvent};
