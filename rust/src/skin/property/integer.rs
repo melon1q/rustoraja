@@ -441,7 +441,7 @@ fn play_level(state: StateRef, _: i32) -> Value {
 
 fn total_notes(state: StateRef, _: i32) -> Value {
     if let Some(result) = state.music_result() {
-        return Some(result.total_notes);
+        return result.total_notes;
     }
     if let Some(parts) = state.play_parts() {
         return Some(parts.judge.score(0).notes);
@@ -544,7 +544,7 @@ fn gauge(state: StateRef, _: i32) -> Value {
     if let Some(parts) = state.play_parts() {
         return Some(parts.gauge(0).value() as i32);
     }
-    Some(state.screen.result()?.display_gauge_value() as i32)
+    Some(state.screen.result()?.display_gauge_value(state.main) as i32)
 }
 
 /// 0 でない値を 0 と表示しない
@@ -557,7 +557,7 @@ fn gauge_afterdot(state: StateRef, _: i32) -> Value {
             (value * 10.0) as i32 % 10
         });
     }
-    let value = state.screen.result()?.display_gauge_value() * 10.0;
+    let value = state.screen.result()?.display_gauge_value(state.main) * 10.0;
     Some(if value > 0.0 && value < 1.0 {
         1
     } else {
@@ -627,7 +627,7 @@ fn ir_total_player(state: StateRef, _: i32) -> Value {
         .screen
         .result()
         .filter(|result| !result.is_offline())?;
-    Some(result.ir_total_player())
+    Some(result.ranking().map_or(0, |ranking| ranking.total_player()) as i32)
 }
 
 fn elapsed_play_ms(state: StateRef) -> i32 {
@@ -968,7 +968,7 @@ const VALUES: &[Entry<Value>] = &[
             .screen
             .result()
             .filter(|result| !result.is_offline())?;
-        Some(result.ir_rank())
+        Some(result.ranking().map_or(0, |ranking| ranking.rank))
     }),
     entry(NUMBER_IR_TOTALPLAYER, "ir_totalplayer", 0, ir_total_player),
     entry(182, "ir_prevrank", 0, |state, _| {
@@ -976,7 +976,7 @@ const VALUES: &[Entry<Value>] = &[
             .screen
             .result()
             .filter(|result| !result.is_offline())?;
-        Some(result.old_ir_rank())
+        Some(result.ranking().map_or(0, |ranking| ranking.previous_rank))
     }),
     entry(NUMBER_BEST_RATE, "best_rate", 0, |state, part| {
         Some(percent(state.score().best().rate, part))

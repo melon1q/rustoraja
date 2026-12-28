@@ -18,6 +18,8 @@ pub struct FakeIr {
     pub review: Option<Handler<(String, i32), Option<IrReviewState>>>,
     pub set_review: Option<Handler<IrReview, Option<IrReviewState>>>,
     pub illegal_songs: Option<Handler<(), Vec<String>>>,
+    pub play_data: Option<Handler<(), Vec<IrScoreData>>>,
+    pub send: Option<Handler<IrScoreData, ()>>,
     pub calls: Mutex<HashMap<&'static str, usize>>,
 }
 
@@ -62,7 +64,7 @@ impl IrConnection for FakeIr {
         _: Option<&IrPlayerData>,
         _: Option<&IrChartData>,
     ) -> IrResult<Vec<IrScoreData>> {
-        self.call("play_data", &None, ())
+        self.call("play_data", &self.play_data, ())
     }
 
     fn play_data_since(
@@ -82,8 +84,8 @@ impl IrConnection for FakeIr {
         self.call("course_play_data", &None, ())
     }
 
-    fn send_play_data(&self, _: &IrChartData, _: &IrScoreData) -> IrResult<()> {
-        self.call("send_play_data", &None, ())
+    fn send_play_data(&self, _: &IrChartData, score: &IrScoreData) -> IrResult<()> {
+        self.call("send_play_data", &self.send, score.clone())
     }
 
     fn review(&self, sha256: &str, ln_mode: i32) -> IrResult<Option<IrReviewState>> {

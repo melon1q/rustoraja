@@ -203,10 +203,13 @@ pub struct PlayDataAccessor {
 }
 
 /// 複数の譜面のハッシュと、未定義 LN のある譜面を含むか
-fn course_identity(models: &[BmsModel]) -> (Vec<&str>, bool) {
-    let hashes = models.iter().map(|model| model.sha256.as_str()).collect();
-    let has_ln = models.iter().any(BmsModel::contains_undefined_long_note);
-    (hashes, has_ln)
+fn course_identity(models: &[impl Borrow<BmsModel>]) -> (Vec<&str>, bool) {
+    let mut models = models.iter().map(Borrow::borrow);
+    let hashes = models.clone().map(|model| model.sha256.as_str());
+    (
+        hashes.collect(),
+        models.any(BmsModel::contains_undefined_long_note),
+    )
 }
 
 fn chart_mode(model: &BmsModel, lnmode: i32) -> i32 {
@@ -538,7 +541,7 @@ impl PlayDataAccessor {
     /// コーススコアを読み込む。読めなかったときは「スコアなし」と区別してエラーを返す。 / Reads a course score; fails if unreadable.
     pub fn find_course_score_data(
         &self,
-        models: &[BmsModel],
+        models: &[impl Borrow<BmsModel>],
         lnmode: i32,
         option: i32,
         constraint: &[CourseDataConstraint],
@@ -554,7 +557,7 @@ impl PlayDataAccessor {
     pub fn write_course_score_data(
         &self,
         new: Option<&ScoreData>,
-        models: &[BmsModel],
+        models: &[impl Borrow<BmsModel>],
         lnmode: i32,
         option: i32,
         constraint: &[CourseDataConstraint],
@@ -580,7 +583,10 @@ impl PlayDataAccessor {
         }
         let difference = update_score(&mut score, new, &hash, improves_best);
         if score.notes <= 0 {
-            score.notes = models.iter().map(|model| model.total_notes() as i32).sum();
+            score.notes = models
+                .iter()
+                .map(|model| model.borrow().total_notes() as i32)
+                .sum();
         }
         let saved = self.save_best(&mut score, difference);
         if saved {

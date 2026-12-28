@@ -26,7 +26,7 @@ pub use ir_favorite_sync::{Answer, IrFavoriteSync};
 pub use ir_review_sync::IrReviewSync;
 pub use ir_startup::{IrStartup, IrStatus};
 pub use isolated_ir_connection::IsolatedIrConnection;
-pub use ranking_data::RankingData;
+pub use ranking_data::{RankingData, RankingTarget};
 pub use ranking_data_cache::RankingDataCache;
 pub use response::{IrError, IrResult};
 pub use review::{InvalidReview, IrReview, IrReviewState};

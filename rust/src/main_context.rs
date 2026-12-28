@@ -42,6 +42,8 @@ pub enum Request {
     /// 検索する文字を入力してもらう
     OpenSearchInput,
     Exit,
+    /// リプレイを保存した。録画ソフトに知らせる
+    ReplaySaved,
     /// 難易度の評価を IR に送る
     SyncReviewLevel {
         sha256: String,
@@ -61,6 +63,8 @@ pub struct SkinState {
     pub scene: i64,
     /// フェードアウトの時間(ms)
     pub fadeout: i64,
+    /// リザルト画面で、更新前のスコアを見せる時間(ms)。0 ならすぐに更新後を見せる
+    pub rank_time: i64,
     /// スキンの文字を編集中か
     pub is_editing_text: bool,
 }

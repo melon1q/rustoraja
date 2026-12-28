@@ -236,7 +236,8 @@ pub enum ReplayStatus {
 
 /// 曲のリザルト画面だけにある表示
 pub struct MusicResultView<'a> {
-    pub total_notes: i32,
+    /// 譜面を読んでいなければ `None`
+    pub total_notes: Option<i32>,
     /// 他のルールのスコアと切り替えられるか
     pub can_switch_score_display: bool,
     pub is_showing_secondary_score: bool,
@@ -256,15 +257,12 @@ pub trait ResultView {
     /// プレイ前のスコア
     fn display_old_score(&self) -> &ScoreData;
     fn gauge_type(&self) -> i32;
-    fn display_gauge_value(&self) -> f32;
+    fn display_gauge_value(&self, main: &MainContext) -> f32;
     fn replay_status(&self, index: usize) -> Option<ReplayStatus>;
     fn save_replay(&mut self, main: &mut MainContext, index: usize);
 
     /// IR に送らないプレイか
     fn is_offline(&self) -> bool;
-    fn ir_rank(&self) -> i32;
-    fn old_ir_rank(&self) -> i32;
-    fn ir_total_player(&self) -> i32;
     fn ranking(&self) -> Option<&RankingData>;
     fn ranking_offset(&self) -> usize;
     fn ranking_position(&self) -> f32;
@@ -275,7 +273,7 @@ pub trait ResultView {
     fn timing_distribution(&self) -> &TimingDistribution;
 
     /// コースのリザルト画面では `None`
-    fn music(&self) -> Option<MusicResultView<'_>> {
+    fn music(&self, _main: &MainContext) -> Option<MusicResultView<'_>> {
         None
     }
 
@@ -436,7 +434,7 @@ impl<'a> StateRef<'a> {
 
     /// 曲のリザルト画面の表示
     pub fn music_result(&self) -> Option<MusicResultView<'a>> {
-        self.screen.result()?.music()
+        self.screen.result()?.music(self.main)
     }
 
     /// プレイ画面で譜面を読み終えているか

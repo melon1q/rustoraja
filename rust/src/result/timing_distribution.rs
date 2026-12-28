@@ -58,6 +58,12 @@ impl TimingDistribution {
         self.standard_deviation = -1.0;
     }
 
+    /// 数えた結果を設定する。多すぎる分は使わない
+    pub fn set_counts(&mut self, counts: &[i32]) {
+        let slots = self.counts.iter_mut().zip(counts);
+        slots.for_each(|(slot, count)| *slot = *count);
+    }
+
     pub fn counts(&self) -> &[i32] {
         &self.counts
     }

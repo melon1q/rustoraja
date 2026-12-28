@@ -65,6 +65,7 @@ mod sqlite_database_accessor;
 pub mod system_sound_manager;
 pub mod table_data;
 pub mod table_data_accessor;
+mod target_score;
 mod timer_manager;
 mod uri;
 mod validatable;

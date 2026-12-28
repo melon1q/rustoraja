@@ -227,6 +227,11 @@ impl TargetProperty {
         }
     }
 
+    /// IR のランキングから決めるか
+    pub fn uses_ranking(&self) -> bool {
+        matches!(self, Self::InternetRanking { .. })
+    }
+
     /// 譜面のターゲットのスコア。標準のルールでしか使えないターゲットなら `None`
     ///
     /// IR のランキングがまだなら、名前が `NO DATA` のスコアを返す。取得した後にもう一度呼ぶ

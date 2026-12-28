@@ -420,7 +420,7 @@ const VALUES: &[Entry<Value>] = &[
         if let Some(parts) = state.play_parts() {
             return Some(parts.gauge(0).value());
         }
-        Some(state.screen.result()?.display_gauge_value())
+        Some(state.screen.result()?.display_gauge_value(state.main))
     }),
     entry(367, "chart_averagedensity", 0, |state, _| {
         information(state, |info| info.density)
