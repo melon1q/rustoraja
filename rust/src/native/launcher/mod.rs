@@ -9,6 +9,7 @@ mod play;
 mod resource;
 mod skin;
 mod smoke;
+mod table_editor;
 mod ui;
 
 use std::path::PathBuf;
@@ -34,6 +35,7 @@ use self::other::ToolsPage;
 use self::resource::ResourcePage;
 use self::skin::SkinPage;
 pub use self::smoke::smoke;
+use self::table_editor::TableEditor;
 use self::ui::{Input, Key, NOTE, State, Ui, WARNING, area};
 use super::monitors;
 use super::render::Renderer;
@@ -134,6 +136,7 @@ struct Launcher {
     update_results: Receiver<(String, bool)>,
     song_updated: bool,
     dialog: Option<Dialog>,
+    editor: Option<TableEditor>,
     /// What to do as soon as no songs are being loaded
     end: Option<End>,
 }
@@ -173,6 +176,7 @@ impl Launcher {
             update_results,
             song_updated: false,
             dialog: None,
+            editor: None,
             end: None,
             config,
             player,
@@ -268,8 +272,10 @@ impl Launcher {
 
     /// The window is to be closed.
     fn request_exit(&mut self) {
+        let is_editing = self.editor.as_mut().is_some_and(|editor| !editor.close());
         let is_blocked = self.end.is_some() || matches!(self.dialog, Some(Dialog::Busy(..)));
-        if !is_blocked {
+        if !is_editing && !is_blocked {
+            self.editor = None;
             self.finish(End::Exit);
         }
     }
@@ -283,6 +289,9 @@ impl Launcher {
         self.skins.update(&mut self.player);
         self.obs.update();
         self.tools.update();
+        if let Some(editor) = &mut self.editor {
+            editor.update();
+        }
         let result = match &mut self.dialog {
             Some(Dialog::Busy(_, job)) => finished(job),
             _ => None,
@@ -298,6 +307,12 @@ impl Launcher {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_>) {
         ui.background(0x101a25);
+        if let Some(mut editor) = self.editor.take() {
+            if editor.draw(ui) {
+                self.editor = Some(editor);
+            }
+            return;
+        }
         let has_dialog = self.dialog.is_some() || self.end.is_some();
         let input = has_dialog.then(|| ui.suspend());
         self.draw_sidebar(ui);
@@ -509,7 +524,7 @@ impl Launcher {
         match event {
             Event::DropFile { filename, .. } => {
                 let path = PathBuf::from(filename);
-                if self.dialog.is_none() && self.end.is_none() {
+                if self.dialog.is_none() && self.editor.is_none() && self.end.is_none() {
                     if path.is_dir() {
                         self.page = Page::Resource;
                         self.add_root(&path);

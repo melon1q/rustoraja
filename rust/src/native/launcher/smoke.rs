@@ -129,6 +129,11 @@ impl Smoke<'_> {
             self.show(name)?;
         }
         self.launcher.dialog = None;
+        for (name, editor) in self.launcher.sample_editors() {
+            self.launcher.editor = Some(editor);
+            self.show(name)?;
+        }
+        self.launcher.editor = None;
         Ok(())
     }
 
@@ -221,7 +226,7 @@ impl Smoke<'_> {
         expect(skin(self) != before, "an option of a skin")
     }
 
-    fn use_songs(&mut self) -> Result<(), String> {
+    fn use_songs_and_table(&mut self) -> Result<(), String> {
         let folder = std::env::current_dir().map_err(|error| error.to_string())?;
         let folder = folder.join("launcher songs");
         std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
@@ -237,6 +242,39 @@ impl Smoke<'_> {
         self.launcher.load_tables(LoadTables::CheckOnly);
         expect(is_busy(&self.launcher), "a job")?;
         self.wait_until(move |launcher| !is_busy(launcher), "the end of a job")?;
+
+        self.launcher.open_editor();
+        expect(self.launcher.editor.is_some(), "opening the table editor")?;
+        self.click(74.0, 536.0);
+        self.click(840.0, 102.0);
+        self.write("a");
+        let found = |launcher: &Launcher| {
+            let editor = launcher.editor.as_ref();
+            editor.is_some_and(|editor| editor.sample_titles().1.len() == 2)
+        };
+        self.wait_until(found, "searching charts")?;
+        self.drag((760.0, 152.0), (460.0, 300.0));
+        self.drag((760.0, 178.0), (460.0, 300.0));
+        self.show("used-table")?;
+        let titles = |smoke: &Self| {
+            let editor = smoke.launcher.editor.as_ref();
+            editor
+                .map(|editor| editor.sample_titles())
+                .unwrap_or_default()
+        };
+        let (charts, found) = titles(self);
+        expect(charts == found, "adding charts to a table")?;
+        // The first chart goes behind the second one.
+        self.drag((340.0, 124.0), (340.0, 163.0));
+        let reversed: Vec<_> = found.into_iter().rev().collect();
+        expect(titles(self).0 == reversed, "moving a chart")?;
+        self.click(60.0, 652.0);
+        self.show("used-table-saved")?;
+        self.click(158.0, 652.0);
+        expect(self.launcher.editor.is_none(), "closing the table editor")?;
+        self.launcher.open_editor();
+        expect(titles(self).0 == reversed, "saving a table")?;
+        self.launcher.editor = None;
 
         // A game that starts while songs are loaded takes over the rest.
         self.launcher.update_songs(None, None);
@@ -289,5 +327,5 @@ pub fn smoke(
     smoke.show_pages()?;
     smoke.use_pages()?;
     smoke.use_keys_and_skins()?;
-    smoke.use_songs()
+    smoke.use_songs_and_table()
 }

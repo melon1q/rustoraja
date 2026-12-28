@@ -253,9 +253,16 @@ impl Launcher {
             Some(1) => LoadTables::New,
             Some(2) => LoadTables::Selected,
             Some(_) => LoadTables::All,
-            None => return,
+            None => return self.editor_button(ui),
         };
         self.load_tables(load);
+    }
+
+    fn editor_button(&mut self, ui: &mut Ui<'_, '_>) {
+        ui.heading("Local table");
+        if ui.button("Table Editor…") {
+            self.open_editor();
+        }
     }
 
     pub(super) fn load_tables(&mut self, load: LoadTables) {

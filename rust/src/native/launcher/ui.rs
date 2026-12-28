@@ -862,6 +862,14 @@ impl<'a, 'b> Ui<'a, 'b> {
         is_entered
     }
 
+    /// A field whose label stands elsewhere
+    pub fn unlabeled_field(&mut self, id: &str, value: &mut String) {
+        let place = self.labeled("");
+        if let (Some(text), _) = self.field_at(&self.id(id), place, value, false) {
+            *value = text;
+        }
+    }
+
     /// A field that does not show what is typed
     pub fn secret_field(&mut self, label: &str, value: &mut String) -> bool {
         let place = self.labeled(label);
