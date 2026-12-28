@@ -167,6 +167,34 @@ fn builds_play_notes_and_select_bars() {
 }
 
 #[test]
+fn a_chara_without_a_timer_is_always_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    image(dir.path());
+    let chara = "#CharBMP\tparts.png\n#Size\t12\t12\n#01\t0\t0\t12\t12\n#02\t0\t0\t12\t12\n#Patern\t1\t0101\t0202\n";
+    fs::write(dir.path().join("a.chp"), chara).unwrap();
+    let mut world = World::new();
+    world.main.config.skinpath = dir.path().to_string_lossy().into_owned();
+    world.main.config.resolution = Resolution::Sd;
+    let screen = MusicResult::new();
+    let state = StateRef {
+        main: &world.main,
+        screen: &screen,
+    };
+    let path = dir.path().join("play.lr2skin");
+    let has_timer = |timer: i32| {
+        let csv = format!(
+            "#INFORMATION,0,Play,Test\n#DST_PM_CHARA_ANIMATION,0,0,12,12,1,0,{timer},0,0,0,0,LR2files\\Theme\\a.chp\n"
+        );
+        fs::write(&path, csv).unwrap();
+        let mut skin = lr2::load(&path, SkinType::Play9Keys, &Property::default(), state).unwrap();
+        let chara = skin.objects_of::<SkinImage>().next().unwrap();
+        chara.placement().timer.is_some()
+    };
+    assert!(has_timer(40));
+    assert!(!has_timer(0));
+}
+
+#[test]
 fn separately_defined_lamps_and_titles_are_kept() {
     let dir = tempfile::tempdir().unwrap();
     image(dir.path());

@@ -527,7 +527,8 @@ impl Chara<'_> {
         let loop_images = first_images.split_off(first_count);
         // ループ開始フレームまで
         let split = first_count * rate as usize;
-        let timer = TimerProperty::from_id(trigger.timer);
+        // 0 はタイマーなし
+        let timer = TimerProperty::from_id(trigger.timer).filter(|_| trigger.timer != 0);
         let mut add = |images, cycle, range: std::ops::Range<usize>, end, loop_from| {
             let source = SkinSource::images(images, timer.clone(), cycle);
             let mut part = SkinImage::from(source);
