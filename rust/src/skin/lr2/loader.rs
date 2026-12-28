@@ -78,6 +78,11 @@ fn boxed<T: SkinObject>(object: Option<T>) -> Option<Box<dyn SkinObject>> {
     object.map(|object| Box::new(object) as _)
 }
 
+/// Unlike JSON skins, LR2 skins write 0 for an object without a timer.
+pub(super) fn timer(id: i32) -> Option<TimerProperty> {
+    TimerProperty::from_id(id).filter(|_| id != 0)
+}
+
 fn destination(v: &Values, area: Rectangle) -> DestinationEntry {
     DestinationEntry {
         time: v[2].into(),
@@ -89,7 +94,7 @@ fn destination(v: &Values, area: Rectangle) -> DestinationEntry {
         angle: v[14],
         center: v[15],
         loop_time: v[16],
-        timer: TimerProperty::from_id(v[17]),
+        timer: timer(v[17]),
     }
 }
 
@@ -203,13 +208,9 @@ pub fn try_load(
                     .bodies
                     .iter()
                     .map(|frames| {
-                        frames.as_ref().map(|frames| {
-                            SkinSource::images(
-                                frames.clone(),
-                                TimerProperty::from_id(0),
-                                select.cycle,
-                            )
-                        })
+                        frames
+                            .as_ref()
+                            .map(|frames| SkinSource::images(frames.clone(), None, select.cycle))
                     })
                     .collect();
                 let placement = std::mem::take(image.placement_mut());
@@ -452,11 +453,7 @@ impl Loader<'_> {
     }
 
     fn source(&self, v: &Values) -> Option<SkinSource> {
-        Some(SkinSource::images(
-            self.regions(v)?,
-            TimerProperty::from_id(v[10]),
-            v[9],
-        ))
+        Some(SkinSource::images(self.regions(v)?, timer(v[10]), v[9]))
     }
 
     fn image(&self, v: &Values) -> Option<Box<dyn SkinObject>> {
@@ -550,10 +547,7 @@ impl Loader<'_> {
                 .chunks_exact(24)
                 .map(|chunk| (Digits::from(&chunk[..12]), Digits::from(&chunk[12..])))
                 .unzip();
-            (
-                plus,
-                Some(Animation::new(minus, TimerProperty::from_id(v[10]), v[9])),
-            )
+            (plus, Some(Animation::new(minus, timer(v[10]), v[9])))
         } else {
             (
                 regions.chunks_exact(width).map(Digits::from).collect(),
@@ -575,7 +569,7 @@ impl Loader<'_> {
             0
         };
         Some(SkinNumber::new(
-            Animation::new(plus, TimerProperty::from_id(v[10]), v[9]),
+            Animation::new(plus, timer(v[10]), v[9]),
             minus,
             property::integer::by_id(v[11]),
             digits,
@@ -594,11 +588,7 @@ impl Loader<'_> {
             .iter()
             .map(|&index| {
                 let regions = self.image_sets.get(usize::try_from(index).ok()?)?;
-                Some(Some(SkinSource::images(
-                    regions.clone(),
-                    TimerProperty::from_id(v[2]),
-                    v[1],
-                )))
+                Some(Some(SkinSource::images(regions.clone(), timer(v[2]), v[1])))
             })
             .collect();
         Some(SkinImage::new(
@@ -621,13 +611,7 @@ impl Loader<'_> {
         let sources = regions
             .chunks_exact(size)
             .take(count)
-            .map(|frames| {
-                Some(SkinSource::images(
-                    frames.to_vec(),
-                    TimerProperty::from_id(v[10]),
-                    v[9],
-                ))
-            })
+            .map(|frames| Some(SkinSource::images(frames.to_vec(), timer(v[10]), v[9])))
             .collect();
         let mut image = SkinImage::new(sources, property::integer::image_index_by_id(v[11]));
         if v[12] == 1 {
@@ -805,7 +789,7 @@ impl Loader<'_> {
                             .map(|index| {
                                 SkinSource::images(
                                     frames.iter().skip(index).step_by(count).cloned().collect(),
-                                    TimerProperty::from_id(v[10]),
+                                    timer(v[10]),
                                     v[9],
                                 )
                             })
@@ -831,7 +815,7 @@ impl Loader<'_> {
                         if position == 0 || slot.is_none() {
                             *slot = Some(SkinImage::from(SkinSource::images(
                                 frames.clone(),
-                                TimerProperty::from_id(v[10]),
+                                timer(v[10]),
                                 v[9],
                             )));
                         }
@@ -927,7 +911,7 @@ impl Loader<'_> {
                 let digits = usize::try_from(v[13]).ok()?.min(1024);
                 let padding = if frames.len() > 10 { 2 } else { 0 };
                 Some(SkinNumber::new(
-                    Animation::new(frames, TimerProperty::from_id(v[10]), v[9]),
+                    Animation::new(frames, timer(v[10]), v[9]),
                     None,
                     property::integer::by_id(v[11]),
                     digits,
@@ -1286,11 +1270,7 @@ impl Loader<'_> {
             | "#SRC_HCN_REACTIVE" => {
                 let regions = self.regions(&v);
                 if let (Some(play), Some(regions)) = (&mut self.play, regions) {
-                    play.source(
-                        &command,
-                        v[1],
-                        Animation::new(regions, TimerProperty::from_id(v[10]), v[9]),
-                    );
+                    play.source(&command, v[1], Animation::new(regions, timer(v[10]), v[9]));
                 }
             }
             "#DST_NOTE" => {
@@ -1358,11 +1338,7 @@ impl Loader<'_> {
             }
             "#SRC_HIDDEN" | "#SRC_LIFT" => {
                 let hidden = self.regions(&v).map(|regions| {
-                    let mut hidden = SkinHidden::new(Animation::new(
-                        regions,
-                        TimerProperty::from_id(v[10]),
-                        v[9],
-                    ));
+                    let mut hidden = SkinHidden::new(Animation::new(regions, timer(v[10]), v[9]));
                     if v[11] > 0 {
                         hidden.set_disappear_line(
                             self.skin.height - v[11] as f32 * self.skin.scale.1,

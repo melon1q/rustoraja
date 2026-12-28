@@ -1,7 +1,6 @@
-use super::loader::Values;
+use super::loader::{Values, timer};
 use crate::play::SkinGauge;
 use crate::skin::object::{Animation, Digits, Frame};
-use crate::skin::property::TimerProperty;
 
 /// Expand each LR2 animation frame into the 36 regions used by SkinGauge.
 fn expand(frame: &[Frame], extended: bool) -> Digits {
@@ -81,7 +80,7 @@ pub(super) fn gauge(
         return None;
     }
     let mut gauge = SkinGauge::new(
-        Animation::new(frames, TimerProperty::from_id(v[10]), v[9]),
+        Animation::new(frames, timer(v[10]), v[9]),
         parts,
         kind,
         range,

@@ -70,6 +70,11 @@ fn loads_csv_includes_and_common_objects() {
     assert_eq!(skin.options.get(&900), Some(&true));
     let mut images = skin.objects_of::<SkinImage>();
     let image = images.next().unwrap();
+    let timer = image.placement().timer.as_ref();
+    assert!(
+        timer.is_none(),
+        "0 means no timer, not a timer that never starts"
+    );
     assert_eq!(
         image.placement().destinations()[0].region,
         Rectangle::new(20.0, 630.0, 60.0, 60.0)
