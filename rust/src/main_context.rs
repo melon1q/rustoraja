@@ -327,6 +327,17 @@ impl MainContext {
         })
     }
 
+    /// 画面の上に設定画面を出している間は、画面に入力を渡さない
+    pub fn hold_input(&mut self, is_held: bool) {
+        self.input.keys.set_overlay(is_held);
+        self.devices.is_overlay = is_held;
+        if !is_held {
+            // 閉じるのに使ったキーで、画面も閉じない
+            let keys = &self.devices.keys;
+            self.input.suppress_held_controls(|key| keys.contains(&key));
+        }
+    }
+
     /// 評価に使うロングノートの種類。譜面で決まっていれば 0
     pub fn review_ln_mode(&self, song: &SongData) -> i32 {
         if song.has_undefined_long_note() {

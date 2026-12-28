@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use beatoraja::ir::ir_connection_manager::{self, IrMetadata};
 use beatoraja::ir::{
-    IrAccount, IrChartData, IrConnection, IrCourseData, IrPlayerData, IrResult, IrScoreData,
-    IrTableData,
+    IrAccount, IrChartData, IrConnection, IrCourseData, IrPlayerData, IrResult, IrReview,
+    IrReviewState, IrScoreData, IrTableData,
 };
 
 pub const NAME: &str = "Smoke IR";
@@ -18,6 +18,9 @@ pub const NAME: &str = "Smoke IR";
 struct Received {
     logins: usize,
     scores: Vec<(String, String, i32)>,
+    /// The charts whose reactions were looked up
+    reviews: Vec<String>,
+    favorite: i32,
 }
 
 #[derive(Clone, Default)]
@@ -43,7 +46,9 @@ impl Server {
     pub fn check(&self, sha256: &str) -> Result<(), String> {
         // Scores are sent by a thread of their own.
         let deadline = Instant::now() + Duration::from_secs(5);
-        while self.received(|received| received.scores.is_empty()) && Instant::now() < deadline {
+        let is_waiting =
+            || self.received(|received| received.scores.is_empty() || received.reviews.is_empty());
+        while is_waiting() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
         }
         self.received(|received| {
@@ -53,6 +58,12 @@ impl Server {
             if received.scores != [(sha256.to_owned(), sha256.to_owned(), 2)] {
                 let scores = &received.scores;
                 return Err(format!("Native smoke test: the IR received {scores:?}"));
+            }
+            if received.reviews != [sha256] {
+                let reviews = &received.reviews;
+                return Err(format!(
+                    "Native smoke test: reviews of {reviews:?} were read"
+                ));
             }
             Ok(())
         })
@@ -101,6 +112,29 @@ impl IrConnection for Server {
         let score = (chart.sha256.clone(), score.sha256.clone(), score.notes);
         self.received(|received| received.scores.push(score));
         Ok(())
+    }
+
+    fn review(&self, sha256: &str, ln_mode: i32) -> IrResult<Option<IrReviewState>> {
+        let favorite = self.received(|received| {
+            received.reviews.push(sha256.into());
+            received.favorite
+        });
+        Ok(Some(IrReviewState::new(sha256, ln_mode, favorite)?))
+    }
+
+    fn set_review(&self, review: &IrReview) -> IrResult<Option<IrReviewState>> {
+        let (Some(update), Some(ln_mode)) = (review.favorite(), review.ln_mode()) else {
+            return Err(IrReview::unsupported());
+        };
+        let favorite = self.received(|received| {
+            received.favorite &= !update.flag();
+            if update.selected() {
+                received.favorite |= update.flag();
+            }
+            received.favorite
+        });
+        let state = IrReviewState::new(review.sha256(), ln_mode, favorite)?;
+        Ok(Some(state))
     }
 
     fn send_course_play_data(&self, _: &IrCourseData, _: &IrScoreData) -> IrResult<()> {

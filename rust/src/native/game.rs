@@ -6,6 +6,7 @@ use beatoraja::configuration::{KeyConfiguration, SkinConfiguration};
 use beatoraja::external::{desktop_actions, discord_webhook, screen_shot};
 use beatoraja::graphics::{Color, Pixmap, Rectangle};
 use beatoraja::input::keyboard::KeyboardShortcut;
+use beatoraja::ir::review_editor::ReviewEditor;
 use beatoraja::launcher::startup_monitor;
 use beatoraja::main_context::Request;
 use beatoraja::main_controller::{Host, Launch};
@@ -29,6 +30,7 @@ use sdl2::{Sdl, VideoSubsystem};
 use super::audio::NativeAudio;
 use super::input::Input;
 use super::render::Renderer;
+use super::review_panel::ReviewPanel;
 use super::skin_panel::SkinPanel;
 use super::{monitors, movie};
 
@@ -153,12 +155,16 @@ struct NativeHost<'a> {
     editor: Option<Editor>,
     edit_result: Option<(EditAction, String)>,
     panel: Option<SkinPanel>,
+    review: Option<ReviewPanel>,
 }
 
 impl NativeHost<'_> {
     fn event(&mut self, event: &Event, main: &mut MainContext) {
         if let Some(panel) = &mut self.panel {
             panel.event(event);
+        }
+        if let Some(review) = &mut self.review {
+            review.event(event);
         }
         match event {
             Event::Quit { .. } => self.quit = true,
@@ -256,10 +262,14 @@ impl NativeHost<'_> {
         main.devices.is_overlay = false;
     }
 
-    /// The skin of another screen does not know the adjusted offsets.
-    fn cancel_panel(&mut self, main: &mut MainContext) {
+    /// The skin of another screen does not know the adjusted offsets, and another screen shows
+    /// another chart.
+    fn cancel_panels(&mut self, main: &mut MainContext) {
         if let Some(panel) = self.panel.take() {
             panel.close(main, None, false);
+        }
+        if let Some(review) = self.review.take() {
+            review.close(main);
         }
     }
 
@@ -272,7 +282,7 @@ impl NativeHost<'_> {
         match self.panel.take() {
             Some(panel) if is_toggled => panel.close(main, Some(skin), false),
             Some(panel) => self.panel = panel.frame(main, screen, skin, &mut self.renderer),
-            None if is_toggled && self.editor.is_none() => {
+            None if is_toggled && self.editor.is_none() && self.review.is_none() => {
                 self.panel = SkinPanel::open(main, &*screen, skin);
             }
             None => {}
@@ -347,7 +357,7 @@ impl NativeHost<'_> {
 impl Host for NativeHost<'_> {
     fn load_skin(&mut self, main: &mut MainContext, screen: &mut dyn Screen, kind: SkinType) {
         self.close_editor(main, false);
-        self.cancel_panel(main);
+        self.cancel_panels(main);
         self.skin = skin_loader::load_for(main, &*screen, kind);
         if let Some(skin) = &mut self.skin {
             skin_loader::start(skin, main, screen);
@@ -370,7 +380,7 @@ impl Host for NativeHost<'_> {
             self.skin = None;
             self.kind = Some(screen.kind());
             self.close_editor(main, false);
-            self.cancel_panel(main);
+            self.cancel_panels(main);
         }
         if main
             .input
@@ -407,7 +417,7 @@ impl Host for NativeHost<'_> {
             }
             let clicks = std::mem::take(&mut self.clicks);
             for (button, x, y) in clicks {
-                if self.editor.is_some() || self.panel.is_some() {
+                if self.editor.is_some() || self.is_blocking_input() {
                     continue;
                 }
                 let (x, y) = self.renderer.logical_mouse(x, y);
@@ -428,7 +438,7 @@ impl Host for NativeHost<'_> {
                     skin.mouse_pressed(&mut StateMut { main, screen }, button as i32, x, y);
                 }
             }
-            if self.drag && self.editor.is_none() && self.panel.is_none() {
+            if self.drag && self.editor.is_none() && !self.is_blocking_input() {
                 let (x, y) = main.mouse;
                 skin.mouse_dragged(&mut StateMut { main, screen }, 0, x, y);
             }
@@ -448,6 +458,9 @@ impl Host for NativeHost<'_> {
         }
         screen.draw_fallback(main, &mut self.renderer);
         self.update_panel(main, screen);
+        if let Some(review) = self.review.take() {
+            self.review = review.frame(main, &mut self.renderer);
+        }
         if let Some(editor) = &self.editor {
             let text = editor.text.clone();
             let title = match editor.action {
@@ -501,7 +514,11 @@ impl Host for NativeHost<'_> {
     }
 
     fn is_blocking_input(&self) -> bool {
-        self.panel.is_some()
+        self.panel.is_some() || self.review.is_some()
+    }
+
+    fn open_review(&mut self, main: &mut MainContext, editor: ReviewEditor) {
+        self.review = Some(ReviewPanel::open(main, editor));
     }
 
     fn handle(&mut self, main: &mut MainContext, request: Request) {
@@ -524,12 +541,6 @@ impl Host for NativeHost<'_> {
                 }
             }
             Request::OpenSearchInput => self.open_editor(main, String::new(), EditAction::Search),
-            Request::OpenReviewReactions => main.show_message(
-                "Review editor is not available in the native host",
-                2500,
-                Color::WHITE,
-                MessageScope::Everywhere,
-            ),
             _ => {}
         }
     }
@@ -601,6 +612,7 @@ pub fn run(
         editor: None,
         edit_result: None,
         panel: None,
+        review: None,
     };
     let mut controller = MainController::new(main, host, bars, &launch);
     controller.config_screens = vec![
@@ -650,7 +662,12 @@ pub fn run(
         frames += 1;
         if smoke_chart {
             if controller.current_kind() == Some(MainStateType::Result) {
-                result_frames += 1;
+                if controller.host.review.is_some() {
+                    result_frames += 1;
+                } else {
+                    // The reactions can be opened once the score is sent.
+                    controller.main.request(Request::OpenReviewReactions);
+                }
             }
             if result_frames >= 12 || start.elapsed() >= Duration::from_secs(20) {
                 break;
@@ -680,7 +697,10 @@ pub fn run(
         return Err("Native smoke test: a screen or its skin did not load".to_owned());
     }
     if smoke_chart && result_frames == 0 {
-        return Err("Native smoke test: the chart did not reach the result screen".to_owned());
+        return Err(
+            "Native smoke test: the chart did not reach the reactions of the result screen"
+                .to_owned(),
+        );
     }
     if smoke {
         println!("Native smoke test passed ({frames} frames)");

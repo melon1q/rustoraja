@@ -6,9 +6,9 @@ use beatoraja::main_state::Screen;
 use beatoraja::play::skin_adjustment::{AXES, SkinAdjustment};
 use beatoraja::skin::Skin;
 use sdl2::event::Event;
-use sdl2::mouse::MouseButton;
 
-use super::launcher::ui::{Input, State, Ui, WARNING, area};
+use super::launcher::ui::{Ui, WARNING, area};
+use super::panel::Panel;
 use super::render::Renderer;
 
 const BACKGROUND: u32 = 0x182126;
@@ -34,13 +34,7 @@ enum Command {
 
 pub struct SkinPanel {
     adjustment: SkinAdjustment,
-    state: State,
-    /// In the logical coordinates of the game
-    mouse: (i32, i32),
-    held: bool,
-    pressed: bool,
-    released: bool,
-    wheel: f32,
+    panel: Panel,
     /// The height of all settings in the last frame
     content: f32,
 }
@@ -83,39 +77,13 @@ impl SkinPanel {
         let adjustment = SkinAdjustment::open(main, screen, skin)?;
         Some(Self {
             adjustment,
-            state: State::default(),
-            mouse: (-1, -1),
-            held: false,
-            pressed: false,
-            released: false,
-            wheel: 0.0,
+            panel: Panel::default(),
             content: MAX_SETTINGS,
         })
     }
 
     pub fn event(&mut self, event: &Event) {
-        match event {
-            Event::MouseMotion { x, y, .. } => self.mouse = (*x, *y),
-            Event::MouseButtonDown {
-                mouse_btn: MouseButton::Left,
-                x,
-                y,
-                ..
-            } => {
-                self.mouse = (*x, *y);
-                self.held = true;
-                self.pressed = true;
-            }
-            Event::MouseButtonUp {
-                mouse_btn: MouseButton::Left,
-                ..
-            } => {
-                self.held = false;
-                self.released = true;
-            }
-            Event::MouseWheel { precise_y, .. } => self.wheel += precise_y,
-            _ => {}
-        }
+        self.panel.event(event);
     }
 
     /// Closes the panel. Without `saves`, the skin looks as before.
@@ -135,7 +103,11 @@ impl SkinPanel {
             self.close(main, Some(skin), false);
             return None;
         }
-        match self.draw(main, renderer) {
+        let (adjustment, content) = (&self.adjustment, &mut self.content);
+        let command = self.panel.draw(main, renderer, |ui, size| {
+            widgets(ui, adjustment, content, size)
+        });
+        match command.flatten() {
             Some(Command::Skin(step)) => self.adjustment.step_skin(main, step),
             Some(Command::Offset(index, axis, step)) => {
                 self.adjustment.change_offset(main, skin, index, axis, step);
@@ -154,48 +126,6 @@ impl SkinPanel {
         }
         Some(self)
     }
-
-    /// The panel keeps its size in window pixels, whatever the resolution of the skin.
-    fn draw(&mut self, main: &MainContext, renderer: &mut Renderer<'_>) -> Option<Command> {
-        let game = renderer.size;
-        let window = renderer.canvas.window().size();
-        if window.0 == 0 || window.1 == 0 {
-            return None;
-        }
-        let input = Input {
-            mouse: to_window(self.mouse, game, window),
-            held: self.held,
-            pressed: std::mem::take(&mut self.pressed),
-            released: std::mem::take(&mut self.released),
-            wheel: std::mem::take(&mut self.wheel),
-            ..Input::default()
-        };
-        if let Err(error) = renderer.resize_logical(window) {
-            log::warn!("The skin panel cannot be drawn: {error}");
-            return None;
-        }
-        let path = &main.config.systemfontpath;
-        let mut ui = Ui::new(renderer, &main.fonts, path, &mut self.state, input);
-        let size = (window.0 as f32, window.1 as f32);
-        let command = widgets(&mut ui, &self.adjustment, &mut self.content, size);
-        ui.finish();
-        if let Err(error) = renderer.resize_logical(game) {
-            log::error!("The size of the game cannot be restored: {error}");
-        }
-        command
-    }
-}
-
-/// SDL gives mouse positions in the logical coordinates of the game, which fills the window except
-/// for bars at two sides.
-fn to_window((x, y): (i32, i32), game: (u32, u32), window: (u32, u32)) -> (f32, f32) {
-    let (width, height) = (game.0 as f32, game.1 as f32);
-    let (window_width, window_height) = (window.0 as f32, window.1 as f32);
-    let scale = (window_width / width).min(window_height / height);
-    (
-        x as f32 * scale + (window_width - width * scale) / 2.0,
-        y as f32 * scale + (window_height - height * scale) / 2.0,
-    )
 }
 
 fn widgets(
@@ -304,16 +234,4 @@ fn rows(ui: &mut Ui<'_, '_>, adjustment: &SkinAdjustment) -> Option<Command> {
         }
     }
     command
-}
-
-#[cfg(test)]
-mod tests {
-    use super::to_window;
-
-    #[test]
-    fn mouse_positions_skip_the_bars_beside_the_game() {
-        let game = (1920, 1080);
-        assert_eq!(to_window((1920, 0), game, (1280, 720)), (1280.0, 0.0));
-        assert_eq!(to_window((0, 1080), game, (960, 740)), (0.0, 640.0));
-    }
 }

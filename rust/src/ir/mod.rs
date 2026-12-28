@@ -14,6 +14,7 @@ pub mod ranking_data;
 mod ranking_data_cache;
 mod response;
 mod review;
+pub mod review_editor;
 mod shared_ranking;
 mod values;
 

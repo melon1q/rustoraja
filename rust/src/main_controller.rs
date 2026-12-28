@@ -13,6 +13,8 @@ use crate::external::desktop_actions;
 use crate::external::discord_presence::{Activity, DiscordPresence};
 use crate::external::obs::ObsController;
 use crate::graphics::Color;
+use crate::input::keyboard::KeyboardShortcut;
+use crate::ir::review_editor::ReviewEditor;
 use crate::ir::{IrFavoriteSync, IrReviewSync};
 use crate::main_context::{Request, SkinState};
 use crate::main_state::{Screen, StateRef};
@@ -44,6 +46,9 @@ pub trait Host {
     fn is_blocking_input(&self) -> bool {
         false
     }
+
+    /// 譜面の「ここが好き」を選ぶ画面を出す
+    fn open_review(&mut self, _main: &mut MainContext, _editor: ReviewEditor) {}
 
     /// ウィンドウ、クリップボード、終了など、アプリ全体の要求
     fn handle(&mut self, main: &mut MainContext, request: Request);
@@ -96,7 +101,7 @@ pub struct MainController<H> {
     obs: Option<ObsController>,
     discord: Option<DiscordPresence>,
     review_sync: Option<IrReviewSync>,
-    pub favorite_sync: Option<IrFavoriteSync>,
+    pub favorite_sync: Option<Arc<IrFavoriteSync>>,
 }
 
 /// プレイできない譜面なら、その理由
@@ -159,7 +164,8 @@ impl<H: Host> MainController<H> {
         }
         let mut controller = Self {
             review_sync: IrReviewSync::for_primary(configs, &main.ir),
-            favorite_sync: IrFavoriteSync::for_primary(configs, &main.ir, Some(database)),
+            favorite_sync: IrFavoriteSync::for_primary(configs, &main.ir, Some(database))
+                .map(Arc::new),
             selector,
             decide: MusicDecide::new(),
             player: BmsPlayer::new(),
@@ -322,6 +328,9 @@ impl<H: Host> MainController<H> {
         if let Some((main, screen, _)) = self.parts() {
             screen.render(main);
         }
+        if { &mut self.main.input.shortcuts }.take(KeyboardShortcut::OpenReviewReactions) {
+            self.main.request(Request::OpenReviewReactions);
+        }
         self.process_requests();
         // 設定画面を閉じるフレームの操作も、画面に渡さない
         let was_blocking = self.host.is_blocking_input();
@@ -383,7 +392,20 @@ impl<H: Host> MainController<H> {
                     sync.offer_level(&sha256, level, lnmode);
                 }
             }
+            Request::OpenReviewReactions => self.open_review(),
             request => self.host.handle(&mut self.main, request),
+        }
+    }
+
+    fn open_review(&mut self) {
+        if self.host.is_blocking_input() || self.main.skin.is_editing_text {
+            return;
+        }
+        let sync = self.favorite_sync.clone();
+        if let Some((main, screen, host)) = self.parts()
+            && let Some(editor) = ReviewEditor::open(main, screen, sync)
+        {
+            host.open_review(main, editor);
         }
     }
 

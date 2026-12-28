@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use beatoraja::ir::review_editor::ReviewEditor;
 use beatoraja::ir::{
     IrConnection, IrError, IrFavoriteSync, IrFavoriteUpdate, IrPlayerData, IrReview, IrReviewState,
     IrReviewSync, IrScoreData, IrScoreSync, IrStartup, IrStatus, RankingDataCache,
@@ -194,6 +195,125 @@ fn waiting_favorites_of_a_flag_are_merged() {
         (ir.count("set_review"), state.load(Ordering::SeqCst)),
         (3, 5)
     );
+}
+
+fn answered(editor: &mut ReviewEditor) {
+    let start = std::time::Instant::now();
+    while !editor.can_refresh() {
+        assert!(start.elapsed() < WAIT);
+        thread::sleep(Duration::from_millis(1));
+        editor.update();
+    }
+}
+
+fn song() -> SongData {
+    let mut song = SongData::default();
+    song.set_sha256(hash("a"));
+    song.title = "反応テスト".into();
+    song
+}
+
+/// `Lwjgl3FavoriteReviewTest.java`
+#[test]
+fn reactions_change_only_after_the_ir_has_answered() {
+    let mut offline = ReviewEditor::new(&song(), 2, None, true);
+    assert_eq!(offline.title, "反応テスト  [HCN]");
+    assert!(offline.status.starts_with("Primary IR"));
+    assert!(!offline.can_change() && !offline.can_refresh());
+    offline.toggle(0);
+    offline.refresh();
+    assert!(!offline.is_selected(0) && !offline.can_refresh());
+
+    // An unknown flag is kept, too.
+    let state = Arc::new(AtomicI32::new(32 | 64));
+    let (gate, entered, release) = Gate::new();
+    let ir = Arc::new(reactions(&state, Some(gate)));
+    let sync = IrFavoriteSync::new(ir.clone(), None, "account".into(), Duration::ZERO);
+    let sync = Arc::new(sync);
+    let mut editor = ReviewEditor::new(&song(), 2, Some(sync.clone()), false);
+    assert!(!editor.can_change() && !editor.can_refresh());
+    assert_eq!(editor.status, "取得中…");
+    editor.toggle(0);
+    assert!(!editor.is_selected(0), "not looked up yet");
+    answered(&mut editor);
+    assert!(editor.can_change() && editor.is_selected(5) && !editor.is_selected(0));
+
+    editor.toggle(0);
+    entered.recv_timeout(WAIT).unwrap();
+    editor.update();
+    assert_eq!(editor.status, "送信中…");
+    assert!(editor.is_selected(0) && !editor.can_change());
+    editor.toggle(0);
+    editor.refresh();
+    release.send(()).unwrap();
+    answered(&mut editor);
+    assert!(editor.is_selected(0) && editor.can_change());
+    assert_eq!(
+        (state.load(Ordering::SeqCst), ir.count("set_review")),
+        (97, 1)
+    );
+    editor.toggle(0);
+    answered(&mut editor);
+    assert!(!editor.is_selected(0) && editor.is_selected(5));
+    assert_eq!(
+        (state.load(Ordering::SeqCst), ir.count("set_review")),
+        (96, 2)
+    );
+
+    // A closed panel leaves the requests of the next one alone.
+    assert_eq!(ir.count("review"), 1);
+    drop(editor);
+    let mut editor = ReviewEditor::new(&song(), 2, Some(sync.clone()), false);
+    answered(&mut editor);
+    assert_eq!(ir.count("review"), 1, "a recent answer is used again");
+    drop(editor);
+    state.store(1, Ordering::SeqCst);
+    let mut editor = ReviewEditor::new(&song(), 2, Some(sync.clone()), true);
+    answered(&mut editor);
+    assert!(editor.is_selected(0) && !editor.is_selected(5));
+    assert_eq!(ir.count("review"), 2);
+    sync.close();
+    editor.toggle(1);
+    answered(&mut editor);
+    assert!(!editor.can_change());
+}
+
+#[test]
+fn unconfirmed_reactions_cannot_be_changed() {
+    let is_failing = Arc::new(AtomicBool::new(false));
+    let fails = is_failing.clone();
+    let ir = Arc::new(FakeIr {
+        review: Some(Box::new(move |(sha256, ln_mode)| {
+            if fails.load(Ordering::SeqCst) {
+                return Err(IrError::failed("fixture lookup failure"));
+            }
+            Ok(Some(IrReviewState::new(&sha256, ln_mode, 4)?))
+        })),
+        set_review: Some(Box::new(|_| Err(IrError::OutcomeUnknown("timeout".into())))),
+        ..FakeIr::default()
+    });
+    let sync = IrFavoriteSync::new(ir.clone(), None, "account".into(), Duration::ZERO);
+    let mut editor = ReviewEditor::new(&song(), 0, Some(Arc::new(sync)), false);
+    answered(&mut editor);
+    editor.toggle(0);
+    answered(&mut editor);
+    assert!(editor.is_selected(0) && !editor.can_change());
+    assert!(editor.status.ends_with("\ntimeout"), "{}", editor.status);
+    editor.refresh();
+    answered(&mut editor);
+    assert!(!editor.is_selected(0) && editor.is_selected(2) && editor.can_change());
+    is_failing.store(true, Ordering::SeqCst);
+    editor.refresh();
+    answered(&mut editor);
+    assert!(!editor.can_change());
+    assert!(editor.status.ends_with("\nfixture lookup failure"));
+    editor.toggle(0);
+    assert_eq!(ir.count("set_review"), 1);
+
+    // A chart that cannot have a review
+    let sync = IrFavoriteSync::new(ir, None, "account".into(), Duration::ZERO);
+    let editor = ReviewEditor::new(&song(), 3, Some(Arc::new(sync)), false);
+    assert!(!editor.can_change() && editor.can_refresh());
 }
 
 #[test]

@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use beatoraja::input::KeyEvent;
 use beatoraja::input::keyboard::ControlKey;
+use beatoraja::ir::review_editor::ReviewEditor;
 use beatoraja::ir::{IrPlayerData, IrScoreData, IrStatus};
 use beatoraja::main_context::Request;
 use beatoraja::main_state::{ReplayStatus, ResultView, Screen};
@@ -89,6 +90,8 @@ fn a_result_is_saved_and_compared_with_the_best() {
         .editable_level_review
         .unwrap();
     assert_eq!(review.0.sha256(), song.sha256());
+    let editor = ReviewEditor::open(&world.main, &result, None).unwrap();
+    assert_eq!(editor.title, format!("{}  [LN]", song.title));
     assert_eq!(
         close(&mut world, &mut result),
         Some(MainStateType::MusicSelect)

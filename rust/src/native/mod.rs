@@ -7,7 +7,9 @@ mod launcher;
 mod midi;
 mod monitors;
 mod movie;
+mod panel;
 mod render;
+mod review_panel;
 mod skin_panel;
 
 use std::path::{Path, PathBuf};
@@ -119,6 +121,7 @@ fn smoke(
                 let mut ir = IrConfig::new(name);
                 ir.set_userid("smoke");
                 ir.set_password("smoke");
+                ir.sync_favorite = true;
                 ir
             })
             .into();

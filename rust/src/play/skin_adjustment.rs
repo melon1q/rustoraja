@@ -340,7 +340,7 @@ impl SkinAdjustment {
             has_legacy_adjustment: property.has_legacy_note_adjustment(),
             status: "",
         };
-        hold_input(main, true);
+        main.hold_input(true);
         Some(adjustment)
     }
 
@@ -415,7 +415,7 @@ impl SkinAdjustment {
 
     /// 閉じる。保存しなければ、位置を調整する前に戻す。画面を離れた後なら `skin` は要らない
     pub fn finish(self, main: &mut MainContext, mut skin: Option<&mut Skin>, is_saved: bool) {
-        hold_input(main, false);
+        main.hold_input(false);
         if !is_saved {
             for offset in &self.offsets {
                 offset.set_live(main, offset.original);
@@ -461,7 +461,7 @@ impl SkinAdjustment {
     ) -> bool {
         let is_replaced = self.replace(main, screen, skin).is_some();
         if is_replaced {
-            hold_input(main, false);
+            main.hold_input(false);
             main.player.write(&main.config.playerpath);
         } else {
             self.status = "Preview failed. Previous skin kept.";
@@ -541,17 +541,6 @@ impl SkinAdjustment {
         };
         main.player.set_skin_config(kind, side, Some(saved));
         Some(())
-    }
-}
-
-/// 調整している間は、プレイに入力を渡さない
-fn hold_input(main: &mut MainContext, is_held: bool) {
-    main.input.keys.set_overlay(is_held);
-    main.devices.is_overlay = is_held;
-    if !is_held {
-        // 閉じるのに使ったキーで、プレイも終わらせない
-        let keys = &main.devices.keys;
-        main.input.suppress_held_controls(|key| keys.contains(&key));
     }
 }
 

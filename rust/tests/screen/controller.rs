@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use beatoraja::input::KeyEvent;
-use beatoraja::input::keyboard::ControlKey;
+use beatoraja::input::keyboard::{ControlKey, KeyboardShortcut, keyboard_shortcut};
+use beatoraja::ir::review_editor::ReviewEditor;
 use beatoraja::main_context::{PlaySkinState, Request, SkinState};
 use beatoraja::main_controller::{Host, Launch, MainController};
 use beatoraja::main_state::Screen;
@@ -24,11 +25,15 @@ use crate::world::{World, wait};
 struct Recorder {
     skins: Vec<SkinType>,
     has_exited: bool,
+    review: Option<ReviewEditor>,
 }
 
 impl Host for Recorder {
     fn load_skin(&mut self, main: &mut MainContext, _screen: &mut dyn Screen, kind: SkinType) {
         self.skins.push(kind);
+        if self.review.take().is_some() {
+            main.hold_input(false);
+        }
         main.skin = SkinState {
             scene: 200,
             fadeout: 100,
@@ -39,6 +44,15 @@ impl Host for Recorder {
             }),
             ..SkinState::default()
         };
+    }
+
+    fn is_blocking_input(&self) -> bool {
+        self.review.is_some()
+    }
+
+    fn open_review(&mut self, main: &mut MainContext, editor: ReviewEditor) {
+        main.hold_input(true);
+        self.review = Some(editor);
     }
 
     fn handle(&mut self, _main: &mut MainContext, request: Request) {
@@ -248,4 +262,73 @@ fn requested_songs_appear_in_the_selection() {
     let bars = game.controller.selector.bars.bars();
     let titles: Vec<_> = bars.iter().map(|bar| bar.title()).collect();
     assert!(titles.contains(&"Stream Request".to_owned()), "{titles:?}");
+}
+
+#[test]
+fn reactions_are_opened_for_the_selected_and_the_played_chart() {
+    let mut game = Game::new(&Launch::default(), |main| main.player.lnmode = 2);
+    game.run_until(MainStateType::MusicSelect);
+    game.frame(20);
+    let open = |game: &mut Game| {
+        let main = &mut game.controller.main;
+        let kind = game.controller.selector.kind();
+        let shortcut = main
+            .player
+            .shortcut_binding(KeyboardShortcut::OpenReviewReactions);
+        let key = keyboard_shortcut::key(shortcut);
+        let shortcuts = &mut main.input.shortcuts;
+        shortcuts.configure(&main.player, kind, |_| true, |_| false);
+        shortcuts.poll(
+            |other| other == key,
+            keyboard_shortcut::modifiers(shortcut),
+            false,
+        );
+        assert!(shortcuts.is_held(KeyboardShortcut::OpenReviewReactions));
+        game.frame(20);
+        game.controller.host.review.take()
+    };
+    // A folder has no reactions, and the key is not remembered.
+    assert!(open(&mut game).is_none());
+    game.press(ControlKey::Right);
+    assert!(game.controller.host.review.is_none());
+    let editor = open(&mut game).expect("a chart is selected");
+    assert_eq!(editor.title, "one  [LN]");
+    assert!(!editor.can_refresh());
+
+    // Nothing else happens while the panel is open.
+    game.controller.host.review = Some(editor);
+    game.controller.main.request(Request::OpenReviewReactions);
+    game.press(ControlKey::Enter);
+    game.press(ControlKey::Left);
+    game.frame(1000);
+    assert_eq!(
+        game.controller.current_kind(),
+        Some(MainStateType::MusicSelect)
+    );
+    let main = &mut game.controller.main;
+    main.input.set_control(ControlKey::Escape, true);
+    game.controller.host.review = None;
+    main.hold_input(false);
+    game.frame(20);
+    assert!(!game.controller.host.has_exited);
+    game.controller
+        .main
+        .input
+        .set_control(ControlKey::Escape, false);
+    assert!(open(&mut game).is_some(), "the chart is still selected");
+
+    // While text is being edited, it does not open.
+    game.controller.main.hold_input(false);
+    game.controller.main.skin.is_editing_text = true;
+    game.controller.main.request(Request::OpenReviewReactions);
+    game.frame(20);
+    assert!(game.controller.host.review.is_none());
+    game.controller.main.skin.is_editing_text = false;
+
+    // Another screen closes it.
+    game.controller.main.request(Request::OpenReviewReactions);
+    game.frame(20);
+    assert!(game.controller.host.review.is_some());
+    game.controller.change_state(MainStateType::Decide);
+    assert!(!game.controller.host.is_blocking_input());
 }

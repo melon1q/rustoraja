@@ -250,6 +250,41 @@ pub struct Ui<'a, 'b> {
     pub enabled: bool,
 }
 
+/// Breaks lines between words, and words that do not fit into a line, such as Japanese sentences,
+/// anywhere.
+fn wrap(text: &str, fits: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        for word in paragraph.split_inclusive(' ') {
+            let next = format!("{line}{word}");
+            if fits(next.trim_end()) {
+                line = next;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            if fits(word.trim_end()) {
+                line = word.into();
+                continue;
+            }
+            for character in word.chars() {
+                line.push(character);
+                if !fits(line.trim_end()) && line.chars().count() > 1 {
+                    line.pop();
+                    lines.push(std::mem::replace(&mut line, character.into()));
+                }
+            }
+        }
+        lines.push(line);
+    }
+    for line in &mut lines {
+        line.truncate(line.trim_end().len());
+    }
+    lines
+}
+
 impl<'a, 'b> Ui<'a, 'b> {
     pub fn new(
         renderer: &'a mut Renderer<'b>,
@@ -593,20 +628,9 @@ impl<'a, 'b> Ui<'a, 'b> {
         self.end_row();
         self.cursor.y += 4.0;
         let width = self.cursor.width;
-        for paragraph in text.lines() {
-            let mut line = String::new();
-            for word in paragraph.split_inclusive(' ') {
-                let next = format!("{line}{word}");
-                if !line.is_empty() && self.text_width(next.trim_end(), FONT) > width {
-                    let place = self.block(16.0);
-                    self.fit_text(place, line.trim_end(), FONT, value);
-                    line = word.into();
-                } else {
-                    line = next;
-                }
-            }
+        for line in wrap(text, |line| self.text_width(line, FONT) <= width) {
             let place = self.block(16.0);
-            self.fit_text(place, line.trim_end(), FONT, value);
+            self.fit_text(place, &line, FONT, value);
         }
         self.cursor.y += 4.0;
     }
@@ -1352,6 +1376,14 @@ impl Edit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_break_between_words_or_inside_long_ones() {
+        let lines = |text| wrap(text, |line| line.chars().count() <= 5);
+        assert_eq!(lines("ab cd ef\n\ngh"), ["ab cd", "ef", "", "gh"]);
+        assert_eq!(lines("ab あいうえおかき c"), ["ab", "あいうえお", "かき c"]);
+        assert_eq!(wrap("あい", |_| false), ["あ", "い"]);
+    }
 
     #[test]
     fn text_is_edited_at_the_caret() {
