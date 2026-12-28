@@ -238,6 +238,63 @@ fn override_metrics(metrics: Metrics, line: &str) -> Option<Metrics> {
 }
 
 impl BitmapFont {
+    /// Builds an LR2 image font from its decoded glyph rectangles.
+    pub(crate) fn from_image_glyphs(
+        size: i32,
+        margin: i32,
+        images: HashMap<char, TextureRegion>,
+    ) -> Self {
+        let size = size.max(1);
+        let mut glyphs: HashMap<_, _> = images
+            .into_iter()
+            .map(|(character, image)| {
+                let width = image.width;
+                (
+                    character,
+                    Glyph {
+                        character,
+                        image: Some(image),
+                        width,
+                        height: size,
+                        xoffset: 0,
+                        yoffset: -size,
+                        xadvance: width.saturating_add(margin),
+                        is_distance_field: false,
+                        is_fallback: false,
+                    },
+                )
+            })
+            .collect();
+        let space = (size as f32 * 0.35) as i32;
+        glyphs.entry(' ').or_insert(Glyph {
+            character: ' ',
+            image: None,
+            width: space,
+            height: 0,
+            xoffset: 0,
+            yoffset: 0,
+            xadvance: space.saturating_add(margin),
+            is_distance_field: false,
+            is_fallback: false,
+        });
+        Self {
+            glyphs,
+            kernings: HashMap::new(),
+            original_size: size as f32,
+            metrics: Metrics {
+                line_height: size as f32,
+                cap_height: size as f32,
+                x_height: size as f32,
+                down: -(size as f32),
+                space_xadvance: space as f32,
+                ..Metrics::default()
+            },
+            page_size: (0.0, 0.0),
+            font_type: BitmapFontType::Standard,
+            glyph_y_offset: 0,
+        }
+    }
+
     /// フォントと画像を読み込む
     pub fn load(path: &Path, font_type: BitmapFontType) -> Result<Self, String> {
         let text = fs::read(path).map_err(|error| error.to_string())?;

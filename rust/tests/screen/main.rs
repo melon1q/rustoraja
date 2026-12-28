@@ -4,6 +4,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod controller;
+mod lr2;
 mod lua;
 mod play;
 mod result;

@@ -61,6 +61,8 @@ pub struct SkinGaugeGraph {
     colors: [GaugeGraphColors; 6],
     /// 表示するプレイヤー側 0:1P 1:2P(BATTLE の 2P。BATTLE 以外は表示しない)
     pub player: usize,
+    line_width: i32,
+    delay: i64,
     rate: f32,
     source: Option<Source>,
     images: Option<(TextureRegion, TextureRegion)>,
@@ -123,10 +125,18 @@ impl SkinGaugeGraph {
             placement: Placement::default(),
             colors,
             player: player.min(1),
+            line_width: LINE_WIDTH,
+            delay: DELAY,
             rate: 1.0,
             source: None,
             images: None,
         }
+    }
+
+    pub fn set_timing(&mut self, line_width: i32, delay: i32) {
+        self.line_width = line_width.max(1);
+        self.delay = i64::from(delay.max(0));
+        self.images = None;
     }
 
     fn update(&mut self, record: &Record) {
@@ -155,6 +165,7 @@ impl SkinGaugeGraph {
             colors,
             border: element.border,
             max: element.max,
+            line_width: self.line_width,
         };
         if let Some(timed) = record.timed {
             graph.draw_timed(record.values, timed);
@@ -184,6 +195,7 @@ struct GraphPen {
     colors: GaugeGraphColors,
     border: f32,
     max: f32,
+    line_width: i32,
 }
 
 impl GraphPen {
@@ -199,11 +211,12 @@ impl GraphPen {
 
     /// 同じ間隔で記録した値。`ends` は曲の終わり
     fn draw_samples(&mut self, values: &[f32], ends: &[usize]) {
+        let line_width = self.line_width;
         let (width, height) = self.size;
         let count = values.len() as f32;
         let x = |index: usize| (width * index as f32 / count) as i32;
         let max = self.max;
-        let y = |value: f32| ((value / max) * (height - LINE_WIDTH as f32)) as i32;
+        let y = |value: f32| ((value / max) * (height - line_width as f32)) as i32;
         let border = y(self.border);
         for (index, value) in values.iter().enumerate() {
             let Some(before) = index.checked_sub(1) else {
@@ -218,46 +231,47 @@ impl GraphPen {
             let was_upper = values[before] >= self.border;
             let is_upper = *value >= self.border;
             if was_upper == is_upper {
-                let length = (to - from).abs() + LINE_WIDTH;
-                self.fill((left, from.min(to)), LINE_WIDTH, length, is_upper);
+                let length = (to - from).abs() + line_width;
+                self.fill((left, from.min(to)), line_width, length, is_upper);
             } else if is_upper {
-                self.fill((left, from), LINE_WIDTH, border - from, false);
-                self.fill((left, border), LINE_WIDTH, to - border + LINE_WIDTH, true);
+                self.fill((left, from), line_width, border - from, false);
+                self.fill((left, border), line_width, to - border + line_width, true);
             } else {
-                self.fill((left, border), LINE_WIDTH, from - border + LINE_WIDTH, true);
-                self.fill((left, to), LINE_WIDTH, border - to, false);
+                self.fill((left, border), line_width, from - border + line_width, true);
+                self.fill((left, to), line_width, border - to, false);
             }
-            self.fill((left, to), x(index) - left, LINE_WIDTH, is_upper);
+            self.fill((left, to), x(index) - left, line_width, is_upper);
         }
         if let [_, .., last] = values
             && *last != -1.0
         {
             let left = x(values.len() - 1);
             let rest = (width - left as f32) as i32;
-            self.fill((left, y(*last)), rest, LINE_WIDTH, *last >= self.border);
+            self.fill((left, y(*last)), rest, line_width, *last >= self.border);
         }
     }
 
     /// 時間の付いた記録
     fn draw_timed(&mut self, values: &[f32], history: &GaugeHistory) {
+        let line_width = self.line_width;
         let Some(first) = values.first() else {
             return;
         };
         let (width, height) = (self.pixmap.width() as i32, self.pixmap.height() as i32);
         let max = self.max;
-        let y = |value: f32| (value / max * (height - LINE_WIDTH) as f32) as i32;
+        let y = |value: f32| (value / max * (height - line_width) as f32) as i32;
         let border = y(self.border);
         let (mut last, mut left, mut bottom) = (*first, 0, y(*first));
-        self.fill((0, bottom), 1, LINE_WIDTH, last >= self.border);
+        self.fill((0, bottom), 1, line_width, last >= self.border);
         for (value, time) in values.iter().zip(&history.times_us).skip(1) {
             let rate = *time as f64 / history.duration_us as f64;
             let x = (rate * f64::from(width - 1)) as i32;
             let next = y(*value);
             let is_upper = last >= self.border;
-            self.fill((left, bottom), x - left, LINE_WIDTH, is_upper);
-            let start = (x - LINE_WIDTH + 1).max(0);
+            self.fill((left, bottom), x - left, line_width, is_upper);
+            let start = (x - line_width + 1).max(0);
             let thickness = x - start + 1;
-            let (low, high) = (next.min(bottom), next.max(bottom) + LINE_WIDTH);
+            let (low, high) = (next.min(bottom), next.max(bottom) + line_width);
             if low < border {
                 self.fill((start, low), thickness, high.min(border) - low, false);
             }
@@ -274,10 +288,10 @@ impl SkinObject for SkinGaugeGraph {
     placed!();
 
     fn prepare(&mut self, time: i64, state: StateRef) {
-        self.rate = if time >= DELAY {
+        self.rate = if self.delay == 0 || time >= self.delay {
             1.0
         } else {
-            time as f32 / DELAY as f32
+            time as f32 / self.delay as f32
         };
         self.placement.prepare(time, state, (0.0, 0.0));
         if Record::find(self.player, state).is_none() {

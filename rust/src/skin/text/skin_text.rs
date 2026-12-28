@@ -40,6 +40,8 @@ impl Overflow {
 /// 文字のフォント
 pub enum TextFont {
     Vector(VectorTypeface),
+    /// LR2 image fonts scale with the destination height.
+    Image(BitmapTypeface),
     /// `size` は描く大きさ
     Bitmap {
         typeface: BitmapTypeface,
@@ -51,6 +53,7 @@ impl TextFont {
     fn typeface(&self) -> &dyn Typeface {
         match self {
             Self::Vector(typeface) => typeface,
+            Self::Image(typeface) => typeface,
             Self::Bitmap { typeface, .. } => typeface,
         }
     }
@@ -61,6 +64,7 @@ impl TextFont {
                 region.height / typeface.size() as f32
             }
             Self::Vector(_) => 1.0,
+            Self::Image(typeface) => region.height / typeface.font().original_size,
             Self::Bitmap { typeface, size } => size / original_size(typeface, *size),
         }
     }
@@ -235,7 +239,10 @@ impl SkinText {
         let shrinks = !self.is_wrapping && self.overflow == Overflow::Shrink;
         let layout =
             |scale| Layout::new(self.font.typeface(), &text, scale, width, self.align, fit);
-        if shrinks && width <= 0.0 && matches!(self.font, TextFont::Bitmap { .. }) {
+        if shrinks
+            && width <= 0.0
+            && matches!(self.font, TextFont::Bitmap { .. } | TextFont::Image(_))
+        {
             return Layout::default();
         }
         let natural = layout((scale, scale));

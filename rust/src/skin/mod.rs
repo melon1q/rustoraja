@@ -3,6 +3,7 @@
 mod custom_objects;
 pub mod graph;
 pub mod json;
+pub mod lr2;
 pub mod lua;
 pub mod object;
 pub mod pomyu_chara_loader;
@@ -24,3 +25,30 @@ pub use skin::{Skin, SkinCalls};
 pub use skin_config::SkinConfig;
 pub use skin_header::SkinHeader;
 pub use skin_type::SkinType;
+
+/// Loads a skin using the format indicated by its file extension.
+pub fn load(
+    path: &std::path::Path,
+    kind: SkinType,
+    property: &skin_config::Property,
+    state: crate::main_state::StateRef<'_>,
+) -> Option<Skin> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "lr2skin" => lr2::load(path, kind, property, state),
+        "json" => json::load(path, json::SkinSyntax::Json, kind, property, state),
+        "luaskin" => json::load(path, json::SkinSyntax::Lua, kind, property, state),
+        _ => None,
+    }
+}
+
+/// Identifies and reads the skin's header for use in configuration screens.
+pub fn load_header(path: &std::path::Path, skin_root: &str) -> Option<SkinHeader> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "lr2skin" => lr2::load_header(path, skin_root, &skin_config::Property::default(), None)
+            .ok()
+            .map(|(header, _)| header),
+        "json" => json::load_header(path, json::SkinSyntax::Json),
+        "luaskin" => json::load_header(path, json::SkinSyntax::Lua),
+        _ => None,
+    }
+}
