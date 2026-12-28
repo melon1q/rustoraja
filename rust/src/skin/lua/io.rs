@@ -3,7 +3,9 @@
 use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use mlua::{
     AnyUserData, Error, Function, IntoLuaMulti, Lua, MultiValue, Result, UserData, UserDataMethods,
@@ -12,6 +14,7 @@ use mlua::{
 
 use super::skin_paths::SkinPaths;
 use super::values::{self, check_text, text};
+use crate::preview::{PreviewSandbox, preview_guard};
 
 /// 開いたファイル。内容はメモリーに置き、書き込みはすぐにファイルにも反映する
 #[derive(Default)]
@@ -19,8 +22,20 @@ struct Contents {
     data: Vec<u8>,
     position: usize,
     is_writable: bool,
-    /// メモリーの上だけのファイルなら `None`
-    file: Option<File>,
+    /// 書き込みは、位置に関わらず最後に加える
+    is_appending: bool,
+    storage: Storage,
+}
+
+/// 書き込みを残す先
+#[derive(Default)]
+enum Storage {
+    /// メモリーの上だけ
+    #[default]
+    None,
+    File(File),
+    /// スキンプレビューの仮想ファイル
+    Preview(Arc<PreviewSandbox>, PathBuf),
 }
 
 impl Contents {
@@ -35,7 +50,10 @@ impl Contents {
         if !self.is_writable {
             return Err(io::Error::other("file is not writable"));
         }
-        if let Some(file) = &mut self.file {
+        if self.is_appending {
+            self.position = self.data.len();
+        }
+        if let Storage::File(file) = &mut self.storage {
             file.seek(SeekFrom::Start(self.position as u64))?;
             file.write_all(bytes)?;
         }
@@ -45,7 +63,15 @@ impl Contents {
         }
         self.data[self.position..end].copy_from_slice(bytes);
         self.position = end;
+        self.store();
         Ok(())
+    }
+
+    /// 仮想ファイルの内容を置き換える
+    fn store(&self) {
+        if let Storage::Preview(sandbox, path) = &self.storage {
+            sandbox.write_file(path, &self.data);
+        }
     }
 
     fn rest(&self) -> &[u8] {
@@ -229,6 +255,11 @@ impl UserData for ScriptFile {
     }
 }
 
+/// プレビュー中のファイルの内容。仮想ファイル、本物のファイルの順に探す
+pub fn read_preview(sandbox: &PreviewSandbox, path: &std::path::Path) -> Option<Vec<u8>> {
+    sandbox.read_file(path).or_else(|| fs::read(path).ok())
+}
+
 /// `is_sandboxed` なら、書き込みはどこにも残さない
 fn open(paths: &SkinPaths, is_sandboxed: bool, name: &str, mode: &str) -> io::Result<Contents> {
     let kind = mode.chars().next();
@@ -248,6 +279,31 @@ fn open(paths: &SkinPaths, is_sandboxed: bool, name: &str, mode: &str) -> io::Re
         paths.resolve(name)
     };
     let path = path.map_err(io::Error::other)?;
+    if let Some(sandbox) = preview_guard::current().filter(|_| !is_sandboxed) {
+        let existing = if is_reading || is_appending {
+            read_preview(&sandbox, &path)
+        } else {
+            None
+        };
+        if is_reading && existing.is_none() {
+            return Err(io::Error::other(format!("Lua file not found: {name}")));
+        }
+        let data = existing.unwrap_or_default();
+        let is_writable = !is_reading || mode.contains('+');
+        let contents = Contents {
+            position: if is_appending { data.len() } else { 0 },
+            data,
+            is_writable,
+            is_appending,
+            storage: if is_writable {
+                Storage::Preview(sandbox, path)
+            } else {
+                Storage::None
+            },
+        };
+        contents.store();
+        return Ok(contents);
+    }
     if is_reading && !path.is_file() {
         return Err(io::Error::other(format!("Lua file not found: {name}")));
     }
@@ -271,7 +327,7 @@ fn open(paths: &SkinPaths, is_sandboxed: bool, name: &str, mode: &str) -> io::Re
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(!is_reading);
     options.truncate(kind == Some('w'));
-    contents.file = Some(options.open(path)?);
+    contents.storage = Storage::File(options.open(path)?);
     Ok(contents)
 }
 

@@ -8,6 +8,7 @@ mod key_config;
 mod lr2;
 mod lua;
 mod play;
+mod preview;
 mod result;
 mod selector;
 mod skin_config;

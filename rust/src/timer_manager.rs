@@ -1,10 +1,14 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::skin::skin_property::TIMER_MAX;
 use crate::skin::skin_property_mapper::is_custom_timer_id;
+
+/// ナノ秒の時計
+pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// 組み込みタイマーの管理。時間は状態の開始からの μs で、止まっているタイマーは `None`
 ///
@@ -17,7 +21,7 @@ pub struct TimerManager {
     /// スキンの値を読む関数からも変えられる
     custom_timers: RefCell<HashMap<i32, CustomTimer>>,
     /// ナノ秒の時計。スキンプレビューでは専用の時計を使う
-    clock: Box<dyn Fn() -> i64 + Send>,
+    clock: Clock,
 }
 
 /// スキンが定義したタイマー
@@ -52,16 +56,21 @@ impl TimerManager {
     }
 
     /// `clock`: ナノ秒の時計
-    pub fn with_clock(clock: impl Fn() -> i64 + Send + 'static) -> Self {
+    pub fn with_clock(clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         let mut timers = Self {
             start_time: 0,
             now_micros: 0,
             timers: Box::new([None; Self::COUNT]),
             custom_timers: RefCell::default(),
-            clock: Box::new(clock),
+            clock: Arc::new(clock),
         };
         timers.restart();
         timers
+    }
+
+    /// 元の時計。スキンプレビューの時計はこれを基に動く
+    pub fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     /// 新しい状態に移る。全てのタイマーを止める

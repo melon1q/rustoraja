@@ -53,6 +53,7 @@ pub mod target_property;
 pub use angolmois_chart::{AngolmoisChart, AngolmoisChartError};
 pub use angolmois_engine::AngolmoisEngine;
 pub use bms_player::BmsPlayer;
+pub(crate) use bms_player::DemoPlay;
 pub use bms_player_rule::{BmsPlayerRule, ChartParameters};
 pub use chart_scoring_plan::ChartScoringPlan;
 pub use control_input_processor::ControlInputProcessor;

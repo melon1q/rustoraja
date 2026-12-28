@@ -2,11 +2,13 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use beatoraja::BmsPlayerMode;
 use beatoraja::input::KeyEvent;
 use beatoraja::main_state::{Screen, StateMut, StateRef};
 use beatoraja::play::BmsPlayer;
+use beatoraja::preview::{PreviewSandbox, preview_guard};
 use beatoraja::result::MusicResult;
 use beatoraja::skin::lua::SkinLua;
 use beatoraja::skin::property::TimerProperty;
@@ -271,4 +273,72 @@ fn key_log_in_play() {
          assert(total() == 1 and value() > 0.8 and value() < 1 and peak() == 1, total() .. '|' .. value() .. '|' .. peak())"
     );
     run(&lua, &world, &player, &script);
+}
+
+/// What a skin writes while it is previewed stays in memory.
+#[test]
+fn preview_keeps_files_in_memory() {
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("skin");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("real.txt"), "real").unwrap();
+    let world = World::new();
+    let screen = MusicResult::new();
+    let lua = skin(false, &root);
+    let preview = |script: &str| {
+        let sandbox = Arc::new(PreviewSandbox::default());
+        preview_guard::call(sandbox.clone(), || run(&lua, &world, &screen, script));
+        sandbox
+    };
+    let sandbox = preview(
+        r#"
+        local function read(name)
+            local file = assert(io.open(name, 'r'))
+            local text = file:read('*a'); file:close()
+            return text
+        end
+        local function write(name, mode, text)
+            local file = assert(io.open(name, mode)); file:write(text); file:close()
+        end
+        assert(read('real.txt') == 'real')
+        write('nested/new.txt', 'w', 'new')
+        write('nested/new.txt', 'a', '!')
+        assert(read('nested/new.txt') == 'new!')
+        write('real.txt', 'a', '+')
+        assert(read('real.txt') == 'real+')
+        write('real.txt', 'r+', 'R')
+        assert(read('real.txt') == 'Real+')
+        local temp = assert(io.tmpfile()); temp:write('temp'); temp:close()
+        "#,
+    );
+    let names = fs::read_dir(&root).unwrap().map(|entry| entry.unwrap());
+    assert_eq!(
+        names.map(|entry| entry.file_name()).collect::<Vec<_>>(),
+        ["real.txt"]
+    );
+    assert_eq!(fs::read_to_string(root.join("real.txt")).unwrap(), "real");
+    let kept = sandbox.read_file(&root.join("nested/new.txt"));
+    assert_eq!(kept.as_deref(), Some(b"new!".as_slice()));
+    assert_eq!(sandbox.file_count(), 2);
+
+    let script = "assert(io.open('nested/new.txt', 'r') == nil)";
+    run(&lua, &world, &screen, script);
+    preview(script);
+    preview("assert(io.open('../outside.txt', 'w') == nil)");
+    assert!(!parent.path().join("outside.txt").exists());
+}
+
+#[test]
+fn preview_blocks_state_writes() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new();
+    let screen = MusicResult::new();
+    let lua = skin(true, root.path());
+    let sandbox = Arc::new(PreviewSandbox::default());
+    let script = "assert(set_volume_sys(0.123) == false and set_equalizer_enabled(true) == false)
+        assert(set_effect_param(0, 0, 10) == false and event_exec(15) == false)";
+    let config = world.main.config.clone();
+    preview_guard::call(sandbox.clone(), || run(&lua, &world, &screen, script));
+    assert!(world.main.config == config);
+    assert_eq!(sandbox.blocked_count(Some("lua main_state write")), 4);
 }

@@ -1,3 +1,7 @@
+mod demo;
+
+pub(crate) use demo::DemoPlay;
+
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -1241,20 +1245,7 @@ impl Screen for BmsPlayer {
         if stops {
             self.stop_play(main);
         }
-        let Some(stage) = &mut self.stage else {
-            return;
-        };
-        // オートプレイでは入力を無効にしているので、自動で押したキーだけを見る
-        let is_autoplay = play_mode(main).mode == Mode::Autoplay;
-        let keys = (!is_autoplay).then_some(&main.input.keys);
-        let pressed = stage.judge.auto_press_times();
-        let angles = stage
-            .beams
-            .update(&mut main.timer, &stage.lane_property, keys, pressed);
-        let first = OFFSET_SCRATCHANGLE_1P as usize;
-        for (offset, angle) in main.offsets[first..].iter_mut().zip(angles) {
-            offset.r = angle as f32;
-        }
+        self.update_beams(main);
     }
 
     fn shutdown(&mut self, main: &mut MainContext) {
@@ -1281,6 +1272,24 @@ impl Screen for BmsPlayer {
 }
 
 impl BmsPlayer {
+    /// キービームのタイマーと、皿の角度を進める
+    fn update_beams(&mut self, main: &mut MainContext) {
+        let Some(stage) = &mut self.stage else {
+            return;
+        };
+        // オートプレイでは入力を無効にしているので、自動で押したキーだけを見る
+        let is_autoplay = play_mode(main).mode == Mode::Autoplay;
+        let keys = (!is_autoplay).then_some(&main.input.keys);
+        let pressed = stage.judge.auto_press_times();
+        let angles = stage
+            .beams
+            .update(&mut main.timer, &stage.lane_property, keys, pressed);
+        let first = OFFSET_SCRATCHANGLE_1P as usize;
+        for (offset, angle) in main.offsets[first..].iter_mut().zip(angles) {
+            offset.r = angle as f32;
+        }
+    }
+
     /// ノートの位置をなめらかにする補正(us)
     fn note_time_offset(&mut self, main: &MainContext, side: usize, chart_time: i64) -> i64 {
         if !main.config.note_position_smoothing {

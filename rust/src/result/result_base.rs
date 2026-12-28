@@ -98,6 +98,30 @@ impl ResultBase {
             .unwrap_or_default();
     }
 
+    /// 保存も IR 送信もせずに、結果を表示する(スキンプレビュー用)
+    pub fn show_demo(
+        &mut self,
+        main: &MainContext,
+        score: Option<ScoreData>,
+        best: ScoreData,
+        target: i32,
+    ) {
+        let gauge = main.resource.groove_gauge.as_ref();
+        self.gauge_type = gauge.map_or(0, |gauge| gauge.gauge_type());
+        self.property = ScoreDataProperty::new();
+        if let Some(score) = &score {
+            let notes = score.notes;
+            self.property
+                .set_target_score(best.exscore(), None, target, None, notes, notes * 2);
+            self.property.set_score(Some(score));
+        }
+        self.score = score;
+        self.old_score = best;
+        self.replays = [ReplayStatus::NotExist; REPLAYS];
+        self.ir = IrState::Offline;
+        self.show_ranking(SharedRanking::default());
+    }
+
     /// 自動で保存するリプレイの番号
     pub fn auto_saved_replays(&self, main: &MainContext) -> Vec<usize> {
         // 自己ベストを読めなかったときは、良いリプレイを上書きしうるので自動保存しない

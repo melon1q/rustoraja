@@ -25,6 +25,7 @@ import bms.player.beatoraja.play.LaneGolden;
 import bms.player.beatoraja.play.PlayGolden;
 import bms.player.beatoraja.play.PlayInputGolden;
 import bms.player.beatoraja.play.RulesGolden;
+import bms.player.beatoraja.preview.PreviewFixturesGolden;
 import bms.player.beatoraja.preview.PreviewGolden;
 import bms.player.beatoraja.select.BarGolden;
 import bms.player.beatoraja.select.SelectGolden;
@@ -54,6 +55,11 @@ public final class Golden {
             append(values[i]);
         }
         out.append('\n');
+    }
+
+    /** Appends lines as they are */
+    public void raw(String lines) {
+        out.append(lines);
     }
 
     private void append(Object value) {
@@ -110,6 +116,7 @@ public final class Golden {
         write(directory, "key_press", KeyPressGolden::write);
         write(directory, "rules", RulesGolden::write);
         write(directory, "preview", PreviewGolden::write);
+        write(directory, "preview_fixtures", g -> g.raw(PreviewFixturesGolden.text()));
         write(directory, "pixmap", PixmapGolden::write);
         write(directory, "skin", SkinGolden::write);
         write(directory, "skin_load", SkinLoadGolden::write);

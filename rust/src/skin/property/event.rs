@@ -18,6 +18,7 @@ use crate::main_state::{
 use crate::message_queue::MessageScope;
 use crate::pattern::{KeyModeConvert, key_mode_convert::ConvertSetting};
 use crate::play::JudgeAlgorithm;
+use crate::preview::preview_guard;
 use crate::select::ChartReplicationMode;
 use crate::select::bar::Bar;
 use crate::skin::skin_property::*;
@@ -88,8 +89,17 @@ impl Event {
         self.id
     }
 
+    /// 画面や設定を変えるもの。スキンプレビュー中は何もしない
+    fn guarded(run: impl Fn(&mut StateMut, i32, i32) + 'static) -> Self {
+        Self::from_function(move |state, arg1, arg2| {
+            if !preview_guard::blocks("event") {
+                run(state, arg1, arg2);
+            }
+        })
+    }
+
     fn builtin(run: Run, param: i32) -> Self {
-        Self::from_function(move |state, arg1, arg2| run(state, Args { param, arg1, arg2 }))
+        Self::guarded(move |state, arg1, arg2| run(state, Args { param, arg1, arg2 }))
     }
 
     /// 知らない番号は、画面ごとのイベントかスキンのイベントとして実行する
@@ -104,7 +114,7 @@ impl Event {
         let event = pattern
             .or_else(|| entry().map(|entry| Self::builtin(entry.run, entry.param)))
             .unwrap_or_else(|| {
-                Self::from_function(move |state, arg1, arg2| {
+                Self::guarded(move |state, arg1, arg2| {
                     if !state.main.skin_calls.execute_event(id, arg1, arg2) {
                         state.screen.execute_event(state.main, id, arg1, arg2);
                     }

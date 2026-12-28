@@ -20,6 +20,7 @@ use crate::audio::{
 };
 use crate::input::keyboard::keys;
 use crate::main_state::StateRef;
+use crate::preview::preview_guard;
 use crate::score_data_property::ChartRecords;
 use crate::skin::property::{self, BooleanProperty};
 use crate::skin::skin_property_mapper::is_timer_writable_by_skin;
@@ -61,6 +62,9 @@ impl<T: Clone> Lookup<T> {
     }
 }
 
+/// スキンプレビュー中に止める、設定・タイマーの変更とイベント
+const STATE_WRITE: &str = "lua main_state write";
+
 /// 登録先の表
 #[derive(Clone, Copy)]
 pub struct Exporter<'a> {
@@ -98,13 +102,16 @@ impl Exporter<'_> {
         })
     }
 
-    /// 音の設定を変える関数。引数が正しくなければ `false` を返して何もしない
+    /// 音の設定を変える関数。引数が正しくないか、スキンプレビュー中なら、`false` を返して何もしない
     fn audio_writer(
         self,
         name: &str,
         prepare: fn(Arguments) -> Result<Option<AudioChange>>,
     ) -> Result<()> {
         self.function(name, move |_, arguments: Values| {
+            if preview_guard::blocks(STATE_WRITE) {
+                return Ok(false);
+            }
             let action = prepare(Arguments::from(arguments))?;
             let is_valid = action.is_some();
             if let Some(action) = action {
@@ -252,6 +259,9 @@ fn export_properties(exporter: Exporter) -> Result<()> {
         read(|state| property.map_or(0, |property| integer_property(property(state))))
     })?;
     exporter.function("event_exec", |_, (id, arg1, arg2): Values| {
+        if preview_guard::blocks(STATE_WRITE) {
+            return Ok(false);
+        }
         let (id, arg1, arg2) = (int(&id), int(&arg1), int(&arg2));
         if !read(|state| state.main.skin_calls.execute_event(id, arg1, arg2))? {
             change(move |state| state.screen.execute_event(state.main, id, arg1, arg2))?;
@@ -297,6 +307,9 @@ fn export_timers(exporter: Exporter) -> Result<()> {
     })?;
     exporter.reader("time", |state| state.main.timer.now_micro_time())?;
     exporter.function("set_timer", |_, (id, time): (Value, Value)| {
+        if preview_guard::blocks(STATE_WRITE) {
+            return Ok(false);
+        }
         let id = int(&id);
         if !is_timer_writable_by_skin(id) {
             return Err(Error::runtime(
@@ -498,6 +511,9 @@ fn export_sounds(exporter: Exporter, paths: &SkinPaths) -> Result<()> {
     let set = |name: &str, run: fn(StateRef, &SoundFile, &Value)| {
         let paths = paths.clone();
         exporter.function(name, move |_, (path, volume): (Value, Value)| {
+            if preview_guard::blocks("lua audio") {
+                return Ok(false);
+            }
             let path = paths.resolve(&text(&path)).map_err(Error::runtime)?;
             let file = SoundFile::from(Path::new(&path));
             read(|state| run(state, &file, &volume))?;

@@ -17,6 +17,7 @@ use super::skin_paths::SkinPaths;
 use super::values::{check_int, check_number, check_text, string};
 use crate::input::DeviceState;
 use crate::input::keyboard::keys;
+use crate::preview::preview_guard;
 
 const CLASS_NAME: &str = "__legacy_class";
 /// ディレクトリの一覧に載せるファイルの数の上限
@@ -126,7 +127,9 @@ fn file_at(lua: &Lua, paths: &SkinPaths, path: PathBuf) -> Result<Table> {
     let (skin, directory) = (paths.clone(), path.clone());
     method(lua, &table, "mkdir", move |_, _: Value| {
         let path = checked(&skin, &directory);
-        Ok(path.is_ok_and(|path| fs::create_dir(path).is_ok()))
+        Ok(path.is_ok_and(|path| {
+            preview_guard::blocks("lua file write") || fs::create_dir(path).is_ok()
+        }))
     })?;
     let skin = paths.clone();
     method(lua, &table, "listFiles", move |lua, _: Value| {

@@ -133,11 +133,16 @@ impl World {
         screen.prepare(&mut self.main);
     }
 
-    /// Runs one frame `ms` after the last one.
-    pub fn frame(&mut self, screen: &mut dyn Screen, ms: i64) {
+    /// Moves the clock.
+    pub fn advance(&mut self, ms: i64) {
         self.main.now += ms;
         self.clock.fetch_add(ms * 1_000_000, Ordering::Relaxed);
         self.main.timer.update();
+    }
+
+    /// Runs one frame `ms` after the last one.
+    pub fn frame(&mut self, screen: &mut dyn Screen, ms: i64) {
+        self.advance(ms);
         screen.render(&mut self.main);
         screen.input(&mut self.main);
     }

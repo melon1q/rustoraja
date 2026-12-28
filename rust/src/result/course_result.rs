@@ -68,6 +68,19 @@ impl CourseResult {
         }
     }
 
+    /// `main.resource` に入っている結果を、保存せずに表示する(スキンプレビュー用)。`best` は前の自己ベスト
+    pub(crate) fn show_demo(&mut self, main: &MainContext, best: ScoreData) {
+        let resource = &main.resource;
+        let target = best.exscore();
+        self.base
+            .show_demo(main, resource.course_score.clone(), best, target);
+        self.base.timing.init();
+        if let Some(timing) = resource.course_timing() {
+            self.base.timing.set_counts(&timing);
+        }
+        self.base.timing.update_statistics();
+    }
+
     fn update_score_database(&mut self, main: &mut MainContext, models: &[Arc<BmsModel>]) {
         let base = &mut self.base;
         base.property.clear();

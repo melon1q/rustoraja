@@ -177,6 +177,11 @@ impl MusicSelector {
         self.ranking_view = self.ranking.as_ref().map(SharedRanking::get);
     }
 
+    /// 取得したものとは別のランキングを表示する(スキンプレビュー用)
+    pub(crate) fn show_ranking(&mut self, ranking: Option<Arc<RankingData>>) {
+        self.ranking_view = ranking;
+    }
+
     /// フォルダを開いて、表示するバーを更新する。表示するバーがなければ `false`
     pub fn update_bar(&mut self, main: &mut MainContext, target: Target) -> bool {
         let mut environment = BarEnvironment {

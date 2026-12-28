@@ -1,19 +1,23 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::shortcut_editor::binding_text;
 use super::skin_item::{SkinItem, items};
 use crate::input::keyboard::{ControlKey, KeyboardShortcut};
 use crate::java_path;
 use crate::main_context::Request;
-use crate::main_state::{Screen, SkinConfigView};
+use crate::main_state::{PREVIEW_SEEK_MS, Screen, SkinConfigView};
+use crate::preview::PreviewContext;
+use crate::skin::object::{Canvas, Placement};
 use crate::skin::skin_header::SkinFormat;
 use crate::skin::skin_property_mapper::{skin_customize_index, skin_select_type};
 use crate::skin::{self, SkinConfig, SkinHeader, SkinType};
-use crate::{MainContext, MainStateType, PlaySide, ScoreData, ScoreDataProperty};
+use crate::{MainContext, MainStateType, PlaySide, PlayerConfig, ScoreData, ScoreDataProperty};
+
+/// 操作してから、見本の状態を表示しておく時間(ns)
+const OVERLAY_NANOS: i64 = 2_500_000_000;
 
 /// スキン設定画面
-///
-/// 選んでいるスキンの見本はまだ描かない
 #[derive(Default)]
 pub struct SkinConfiguration {
     score: ScoreDataProperty,
@@ -30,6 +34,16 @@ pub struct SkinConfiguration {
     /// 最初に見せる項目
     offset: usize,
     max_offset: usize,
+    preview: Option<SelectedPreview>,
+}
+
+/// 選んでいるスキンの見本
+struct SelectedPreview {
+    context: PreviewContext,
+    kind: SkinType,
+    path: Option<String>,
+    /// 最後に操作した時刻(ns)
+    controlled_at: Option<i64>,
 }
 
 fn find_skins(path: &Path, found: &mut Vec<PathBuf>) {
@@ -96,6 +110,20 @@ fn is_same_path(first: Option<&str>, second: Option<&str>) -> bool {
     }
 }
 
+/// 見本の操作方法
+fn preview_hints(player: &PlayerConfig) -> String {
+    let key = |action| binding_text(player.shortcut_binding(action));
+    format!(
+        "{} restart   {} pause   {}/{} -/+{}s   {} scenario",
+        key(KeyboardShortcut::PreviewRestart),
+        key(KeyboardShortcut::PreviewPause),
+        key(KeyboardShortcut::PreviewSeekBack),
+        key(KeyboardShortcut::PreviewSeekForward),
+        PREVIEW_SEEK_MS / 1000,
+        key(KeyboardShortcut::PreviewScenario)
+    )
+}
+
 impl SkinConfiguration {
     pub fn new() -> Self {
         Self::default()
@@ -160,6 +188,61 @@ impl SkinConfiguration {
         let skin = main.skin.configuration.as_ref();
         let visible = skin.map_or(0, |skin| skin.property_count);
         self.max_offset = self.items.len().saturating_sub(visible);
+        self.load_preview(main);
+    }
+
+    /// 選んでいるスキンの見本を読み込む。オプションを変えただけなら、続きの時刻から見せる
+    fn load_preview(&mut self, main: &mut MainContext) {
+        // 同じ画像を2つ持たないように、前の見本を先に片付ける
+        let previous = self.preview.take();
+        let playback = previous.as_ref().map(|preview| preview.context.playback());
+        let previous = previous.map(|preview| {
+            let key = (preview.kind, preview.path);
+            (key, preview.context.into_fonts())
+        });
+        let (key, fonts) = previous.unzip();
+        let Some(kind) = self.kind.filter(|&kind| kind != SkinType::SkinSelect) else {
+            return;
+        };
+        let Some(config) = self.config(main).map(|config| config.clone()) else {
+            return;
+        };
+        let Some(header) = self.header() else {
+            return;
+        };
+        let fonts = fonts.unwrap_or_default();
+        let Some(mut context) = PreviewContext::load(main, kind, header, &config, fonts) else {
+            log::warn!(
+                "スキンプレビューを読み込めません : {}",
+                header.path.display()
+            );
+            return;
+        };
+        let key_now = (kind, config.path);
+        if let Some(playback) = playback.filter(|_| key.as_ref() == Some(&key_now)) {
+            context.resume(playback);
+        }
+        self.preview = Some(SelectedPreview {
+            context,
+            kind,
+            path: key_now.1,
+            controlled_at: None,
+        });
+    }
+
+    /// 選んでいるスキンの見本
+    pub fn preview(&mut self) -> Option<&mut PreviewContext> {
+        self.preview.as_mut().map(|preview| &mut preview.context)
+    }
+
+    /// 見本を操作する。しばらく状態を表示する
+    fn control_preview(&mut self, main: &MainContext, control: impl FnOnce(&mut PreviewContext)) {
+        if let Some(preview) = &mut self.preview
+            && preview.context.is_playable()
+        {
+            control(&mut preview.context);
+            preview.controlled_at = Some(main.timer.clock()());
+        }
     }
 
     fn change_item(&mut self, main: &mut MainContext, index: usize, direction: i32) {
@@ -168,6 +251,7 @@ impl SkinConfiguration {
             && let Some(item) = self.items.get_mut(self.offset + index)
         {
             item.change(direction, &mut config.properties);
+            self.load_preview(main);
         }
     }
 }
@@ -235,13 +319,30 @@ impl SkinConfigView for SkinConfiguration {
         self.select_skin(main, Some(index));
     }
 
-    fn restart_preview(&mut self, _main: &mut MainContext) {}
+    fn restart_preview(&mut self, main: &mut MainContext) {
+        self.control_preview(main, PreviewContext::rewind);
+    }
 
-    fn toggle_preview_pause(&mut self, _main: &mut MainContext) {}
+    fn toggle_preview_pause(&mut self, main: &mut MainContext) {
+        self.control_preview(main, |preview| preview.set_paused(!preview.is_paused()));
+    }
 
-    fn seek_preview(&mut self, _main: &mut MainContext, _offset_ms: i64) {}
+    fn seek_preview(&mut self, main: &mut MainContext, offset_ms: i64) {
+        self.control_preview(main, |preview| preview.seek(offset_ms));
+    }
 
-    fn change_preview_scenario(&mut self, _main: &mut MainContext, _direction: i32) {}
+    /// シナリオが1つしかなければ、最初からやり直す
+    fn change_preview_scenario(&mut self, main: &mut MainContext, direction: i32) {
+        self.control_preview(main, |preview| {
+            let count = preview.scenarios().len();
+            if count > 1 {
+                let step = if direction >= 0 { 1 } else { count - 1 };
+                preview.set_scenario((preview.scenario() + step) % count);
+            } else {
+                preview.rewind();
+            }
+        });
+    }
 }
 
 impl Screen for SkinConfiguration {
@@ -313,5 +414,51 @@ impl Screen for SkinConfiguration {
             let offset = self.offset.saturating_add_signed(scroll as isize);
             self.offset = offset.min(self.max_offset);
         }
+        if self.preview.is_none() || main.skin.is_editing_text {
+            return;
+        }
+        if main.input.shortcuts.take(KeyboardShortcut::PreviewRestart) {
+            self.restart_preview(main);
+        }
+        if main.input.shortcuts.take(KeyboardShortcut::PreviewPause) {
+            self.toggle_preview_pause(main);
+        }
+        if main.input.shortcuts.take(KeyboardShortcut::PreviewSeekBack) {
+            self.seek_preview(main, -PREVIEW_SEEK_MS);
+        }
+        if main
+            .input
+            .shortcuts
+            .take(KeyboardShortcut::PreviewSeekForward)
+        {
+            self.seek_preview(main, PREVIEW_SEEK_MS);
+        }
+        if main.input.shortcuts.take(KeyboardShortcut::PreviewScenario) {
+            self.change_preview_scenario(main, 1);
+        }
+    }
+
+    fn draw_preview(
+        &mut self,
+        main: &mut MainContext,
+        canvas: &mut dyn Canvas,
+        placement: &Placement,
+    ) {
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        let now = main.timer.clock()();
+        let is_controlled =
+            { preview.controlled_at }.is_some_and(|time| now - time < OVERLAY_NANOS);
+        let shows_status =
+            preview.context.is_playable() && (is_controlled || preview.context.is_paused());
+        let hints = shows_status.then(|| preview_hints(&main.player));
+        preview
+            .context
+            .draw(main, canvas, placement, hints.as_deref());
+    }
+
+    fn shutdown(&mut self, _main: &mut MainContext) {
+        self.preview = None;
     }
 }

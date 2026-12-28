@@ -286,6 +286,7 @@ impl Skin {
     /// タイマーを最初からやり直す(スキンプレビューのループ用)
     pub fn reset_timers(&mut self, state: &mut StateMut) {
         state.main.timer.stop_custom_timers();
+        self.events.values_mut().for_each(CustomEvent::reset);
         self.next_prepare_time = -1;
     }
 

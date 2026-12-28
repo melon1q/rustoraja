@@ -320,6 +320,11 @@ impl DirectoryBar {
         read(&self.status).ranks
     }
 
+    /// クリアランプごとの譜面数を、数えずに決める(スキンプレビュー用)
+    pub(crate) fn set_lamps(&self, lamps: [i32; ClearType::ALL.len()]) {
+        write(&self.status).lamps = lamps;
+    }
+
     pub fn clear(&self) {
         *write(&self.status) = Status::default();
     }

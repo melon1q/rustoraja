@@ -1,5 +1,12 @@
 //! The iteration order of `java.util.HashMap`, where a result of the original depends on it.
 
+/// `String.hashCode`
+pub fn hash_str(text: &str) -> i32 {
+    text.encode_utf16().fold(0, |hash: i32, unit| {
+        hash.wrapping_mul(31).wrapping_add(i32::from(unit))
+    })
+}
+
 /// `Double.hashCode`
 pub fn hash_f64(value: f64) -> i32 {
     let bits = if value.is_nan() {

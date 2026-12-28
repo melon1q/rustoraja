@@ -7,8 +7,10 @@ use std::path::PathBuf;
 use mlua::{Lua, Result, Table, Value};
 use regex::Regex;
 
+use super::io::read_preview;
 use super::skin_paths::SkinPaths;
 use super::values::{check_text, text};
+use crate::preview::preview_guard;
 
 fn resolve(paths: &SkinPaths, path: &Value) -> io::Result<PathBuf> {
     paths.resolve(&text(path)).map_err(io::Error::other)
@@ -36,6 +38,13 @@ pub fn split_lines(text: &str) -> Vec<&str> {
 
 fn write(paths: &SkinPaths, path: &Value, text: &str, is_appending: bool) -> io::Result<()> {
     let path = resolve(paths, path)?;
+    if let Some(sandbox) = preview_guard::current() {
+        let existing = is_appending.then(|| read_preview(&sandbox, &path));
+        let mut data = existing.flatten().unwrap_or_default();
+        data.extend_from_slice(text.as_bytes());
+        sandbox.write_file(&path, &data);
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -105,14 +114,21 @@ pub fn export(
         table.set(name, lua.create_function(function)?)
     };
     set("file_mkdir", |paths, path| {
-        fs::create_dir_all(resolve(paths, path)?).map(|()| true)
+        let path = resolve(paths, path)?;
+        // 仮想ファイルにはディレクトリが要らない
+        if preview_guard::blocks("lua file write") {
+            return Ok(true);
+        }
+        fs::create_dir_all(path).map(|()| true)
     })?;
     set("file_clear", |paths, path| {
         write(paths, path, "", false).map(|()| true)
     })?;
     let delete: fn(&SkinPaths, &Value) -> io::Result<bool> = |paths, path| {
         let path = resolve(paths, path)?;
-        Ok(path.is_file() && fs::remove_file(path).is_ok())
+        Ok(!preview_guard::blocks("lua file write")
+            && path.is_file()
+            && fs::remove_file(path).is_ok())
     };
     let refuse: fn(&SkinPaths, &Value) -> io::Result<bool> = |_, _| Ok(false);
     set(
@@ -127,7 +143,8 @@ pub fn export(
     let skin = paths.clone();
     let exists = move |_: &Lua, path: Value| {
         let path = skin.resolve(&text(&path)).map_err(mlua::Error::runtime)?;
-        Ok(path.exists())
+        let sandbox = preview_guard::current();
+        Ok(path.exists() || sandbox.is_some_and(|sandbox| sandbox.has_file(&path)))
     };
     table.set("file_exists", lua.create_function(exists)?)?;
 
@@ -146,7 +163,14 @@ pub fn export(
     table.set("file_list", lua.create_function(function)?)?;
 
     let skin = paths.clone();
-    let read = move |path: &Value| fs::read_to_string(resolve(&skin, path)?);
+    let read = move |path: &Value| {
+        let path = resolve(&skin, path)?;
+        let written = preview_guard::current().and_then(|sandbox| sandbox.read_file(&path));
+        match written {
+            Some(data) => String::from_utf8(data).map_err(io::Error::other),
+            None => fs::read_to_string(path),
+        }
+    };
     let read = std::rc::Rc::new(read);
     let reader = std::rc::Rc::clone(&read);
     let function = move |lua: &Lua, path: Value| {

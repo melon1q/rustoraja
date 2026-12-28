@@ -139,6 +139,19 @@ impl MusicResult {
         self.alternates.get(self.display.checked_sub(1)?)
     }
 
+    /// `main.resource` に入っている結果を、保存せずに表示する(スキンプレビュー用)。`best` は前の自己ベスト
+    pub(crate) fn show_demo(&mut self, main: &MainContext, best: ScoreData) {
+        let resource = &main.resource;
+        let target = resource.target_score.as_ref();
+        let target = target.map_or(0, ScoreData::exscore);
+        self.base
+            .show_demo(main, resource.score.clone(), best, target);
+        if let Some(model) = &resource.model {
+            self.mode = model.mode();
+            self.base.timing = timing_distribution(model, &self.empty_timing);
+        }
+    }
+
     /// 表示中のスコアのルール
     fn rule(&self) -> SecondaryScoringRule {
         let secondary = self.secondary().map(|display| display.result.rule);

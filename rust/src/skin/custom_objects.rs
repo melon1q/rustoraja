@@ -34,6 +34,11 @@ impl CustomEvent {
         self.last_time = Some(state.main.timer.now_micro_time());
     }
 
+    /// 時刻が 0 に戻るとき、最後に実行した時刻を忘れる
+    pub fn reset(&mut self) {
+        self.last_time = None;
+    }
+
     pub fn update(&mut self, state: &mut StateMut) {
         let Some(condition) = &self.condition else {
             return;
