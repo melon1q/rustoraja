@@ -1,0 +1,4 @@
+# SDL2's bundled CMake project supports older policies. CMake 4 removes the
+# old default, so provide a compatible minimum for dependency builds.
+[env]
+CMAKE_POLICY_VERSION_MINIMUM = { value = "3.5", force = false }

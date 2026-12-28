@@ -1,8 +1,54 @@
 # beatoraja Rust 포팅
 
-beatoraja의 Java 코드를 의존성이 적은 파일부터 Rust로 옮기는 크레이트입니다. 아직 단독으로 실행되는
-프로그램이 아니라 라이브러리이며, Java 원본(`src/`)은 그대로 두었고 실제 앱은 계속 Java로 빌드됩니다.
-외부 크레이트는 쓰지 않습니다.
+beatoraja의 Java 코드를 Rust로 옮기는 크레이트입니다. Rust 라이브러리와 SDL2 기반 네이티브 실행 파일을 포함합니다.
+외부 크레이트는 창·오디오 출력, 차트 디코딩, SQLite, Lua, 이미지 및 오디오 처리 등에 사용합니다.
+
+## 네이티브 실행 (Windows)
+
+Rustup, Visual Studio C++ 빌드 도구, CMake가 필요합니다. SDL2는 Cargo가 소스에서 빌드하고 정적으로 링크합니다.
+Ninja가 있으면 Windows 빌드 스크립트에서 자동으로 사용합니다.
+
+저장소 루트에서 다음 명령을 실행합니다.
+
+```powershell
+.\rust\build-native.ps1
+.\rust\target\release\rustoraja.exe
+```
+
+런처에서 프로필, BMS 폴더, 해상도, 화면 모드, 오디오 출력, 키 배치, 스킨을 설정하거나 곡을 직접 실행할 수 있습니다.
+`--game`은 런처를 건너뛰고 `-a`, `-p`, `-r1`~`-r4`와 차트 경로는 자동 연주, 연습, 리플레이를 시작합니다.
+`--root PATH`로 `skin`, `font` 등 게임 자원이 있는 디렉터리를 지정할 수 있습니다.
+
+```powershell
+.\rust\target\release\rustoraja.exe --game
+.\rust\target\release\rustoraja.exe -a "D:\BMS\song.bms"
+.\rust\build-native.ps1 -SmokeTest
+```
+
+스모크 테스트는 SDL의 더미 창/오디오를 사용하며 임시 프로필에서 런처, 선곡, 테스트 차트의 플레이 및 결과 화면을 실행합니다.
+BGA 영상은 PATH에 `ffmpeg`와 `ffprobe`가 있을 때 비동기로 디코딩합니다. 이미지 BGA는 별도 설치 없이 사용 가능합니다.
+라이브러리만 빌드하려면 `cargo test --manifest-path rust/Cargo.toml --no-default-features`를 사용합니다.
+
+## 현재 이식 상태
+
+기존 커밋 `1c830fce` 기준으로 다음 영역의 Rust 구현이 있습니다. 각 영역은 실제 기기에서 실행 검증이 필요한 부분을 포함합니다.
+
+| 영역 | 구현 범위 |
+| --- | --- |
+| 차트 및 플레이 | BMS/bmson 파싱, 패턴 변형, 판정, 게이지, 리플레이, 연습, 플레이 화면 |
+| 데이터 | 설정, 곡·점수·리뷰 DB, 난이도표, 코스, IR·라이벌 |
+| 화면 | 선곡, 결정, 플레이, 결과 및 메인 컨트롤러 |
+| 오디오 | 디코딩, 믹싱, 이펙트, 타임 스트레치, 오디오 드라이버 인터페이스 |
+| 스킨 | 공통 객체, 그래프, 텍스트, JSON/Lua 로더 및 Lua API |
+| LR2 스킨 | 헤더, 조건/포함 명령, 이미지·폰트·숫자·버튼·슬라이더·게이지, 선곡 바, 플레이 노트/판정/BGA, 결과 그래프, 캐릭터 로더 |
+
+`skin::load`에서 `.lr2skin`, `.json`, `.luaskin` 확장자에 맞는 로더를 선택합니다.
+LR2 로더는 그림, 글꼴 및 명령을 논리적인 스킨 객체로 변환합니다. 실제 LR2 스킨의 화면별 표시와 입력 동작은
+추가적인 비교 검증이 필요합니다.
+
+네이티브 호스트는 SDL2 렌더러, PCM 오디오 출력, 키보드·SDL 조이스틱·Windows MIDI 입력과 FFmpeg 영상 재생을 연결합니다.
+런처와 독립 실행 진입점이 구현되었으며, 전문 컨트롤러의 아날로그 입력 정밀도, 기존 셰이더와의 픽셀 단위 동등성,
+Java 런처의 세부 설정 화면 및 실제 연주 검증은 추가 작업이 필요합니다.
 
 ## 테스트
 
@@ -28,7 +74,7 @@ cargo test
 - `KeyDensityRegistry`의 밀도는 어디서나 상대 오차 1e-12를 허용합니다. JVM의 `Math.exp`와 Rust의 `exp`는 입력
   약 400개 중 1개에서 마지막 비트가 다르고, 밀도는 그 결과를 계속 누적하기 때문입니다.
 
-## 이식한 파일 (42개)
+## 초기 이식 목록 (42개)
 
 `src/bms/player/beatoraja/` 기준입니다. Rust 모듈 구성은 Java 패키지를 따릅니다.
 

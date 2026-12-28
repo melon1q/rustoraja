@@ -91,7 +91,7 @@ pub use play_config::PlayConfig;
 pub use play_data_accessor::PlayDataAccessor;
 pub use play_mode_config::PlayModeConfig;
 pub use play_side::PlaySide;
-pub use player_config::PlayerConfig;
+pub use player_config::{PlayerConfig, is_valid_player_id};
 pub use player_data::PlayerData;
 pub use player_information::PlayerInformation;
 pub use player_resource::PlayerResource;

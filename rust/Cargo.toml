@@ -6,6 +6,15 @@ license = "GPL-3.0-only"
 description = "Rust port of beatoraja (in progress)"
 publish = false
 
+[features]
+default = ["native"]
+native = ["dep:sdl2", "dep:rfd", "dep:tempfile", "dep:midir"]
+
+[[bin]]
+name = "rustoraja"
+path = "src/main.rs"
+required-features = ["native"]
+
 [dependencies]
 aes = "0.8"
 base64 = "0.22"
@@ -33,6 +42,12 @@ sys-locale = "0.3.2"
 mlua = { version = "0.12", default-features = false, features = ["lua52", "vendored"] }
 scoped-tls-hkt = "0.1.5"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+sdl2 = { version = "0.38", features = ["bundled", "static-link"], optional = true }
+rfd = { version = "0.15", optional = true }
+tempfile = { version = "3.27.0", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+midir = { version = "0.10", optional = true }
 
 # The golden files hold several megabytes of calls
 [profile.dev]
