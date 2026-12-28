@@ -636,6 +636,23 @@ fn settings_screen_controls_the_preview() {
         (5000, true)
     );
 
+    // The buttons of the skin
+    view.event(BUTTON_PREVIEW_SEEK, 1);
+    assert_eq!(view.preview().time(), 10_000);
+    view.event(BUTTON_PREVIEW_SEEK, -1);
+    view.event(BUTTON_PREVIEW_PAUSE, 1);
+    assert!(!view.preview().is_paused());
+    view.event(BUTTON_PREVIEW_SCENARIO, 1);
+    assert_eq!((view.preview().time(), view.preview().scenario()), (0, 2));
+    view.event(BUTTON_PREVIEW_SEEK, 1);
+    view.event(BUTTON_PREVIEW_RESTART, 1);
+    assert_eq!(view.preview().time(), 0);
+    view.event(BUTTON_PREVIEW_SCENARIO, 1);
+    view.event(BUTTON_PREVIEW_SCENARIO, 1);
+    view.event(BUTTON_PREVIEW_SEEK, 1);
+    view.event(BUTTON_PREVIEW_PAUSE, 1);
+    assert_eq!(view.preview().playback(), before);
+
     // A changed option keeps the position; another type starts over.
     view.event(BUTTON_SKIN_CUSTOMIZE1, 1);
     assert_eq!(view.preview().playback(), before);

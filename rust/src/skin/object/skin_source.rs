@@ -125,22 +125,24 @@ pub enum SkinSource {
 /// 繰り返し再生する動画
 pub struct SourceMovie {
     movie: Box<dyn Movie>,
-    is_playing: bool,
+    /// 最後に描いた時間。再生を始めるまでは `None`
+    last_time: Option<i64>,
 }
 
 impl SourceMovie {
     pub fn new(movie: Box<dyn Movie>) -> Self {
         Self {
             movie,
-            is_playing: false,
+            last_time: None,
         }
     }
 
     fn frame(&mut self, time: i64) -> Frame {
-        if !self.is_playing {
+        // スキンプレビューでは時間が戻る。動画は戻せないので、最初から再生し直す
+        if self.last_time.is_none_or(|last| time < last) {
             self.movie.play(time, true);
-            self.is_playing = true;
         }
+        self.last_time = Some(time);
         self.movie.frame(time).map(TextureRegion::from)
     }
 }
@@ -174,5 +176,37 @@ impl SkinSource {
             Self::Reference(reference) => reference.image(state),
             Self::Movie(movie) => movie.frame(time),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::graphics::Texture;
+
+    struct Recorder(Arc<Mutex<Vec<i64>>>);
+
+    impl Movie for Recorder {
+        fn frame(&mut self, _: i64) -> Option<Texture> {
+            None
+        }
+
+        fn play(&mut self, time: i64, _: bool) {
+            self.0.lock().unwrap().push(time);
+        }
+
+        fn stop(&mut self) {}
+    }
+
+    #[test]
+    fn movies_start_again_when_time_goes_back() {
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let mut movie = SourceMovie::new(Box::new(Recorder(started.clone())));
+        for time in [100, 200, 200, 5000, 0, 16, 16, 900, 400, 500] {
+            movie.frame(time);
+        }
+        assert_eq!(*started.lock().unwrap(), [100, 0, 400]);
     }
 }
