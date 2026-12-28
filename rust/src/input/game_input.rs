@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::KeyStates;
-use super::controller::compute_analog_diff;
+use super::controller::{bm_keys, compute_analog_diff};
 use super::keyboard::{ControlKey, ShortcutInput};
-use crate::PlayModeConfig;
+use crate::input::{InputDeviceType, KeyInputLog};
+use crate::{PlayModeConfig, ReplayData};
 
 #[derive(Debug, Clone, Copy, Default)]
 struct AnalogKey {
@@ -42,6 +44,14 @@ impl SharedButton {
     }
 }
 
+/// 判定のキューを通した、機器ごとのキー。リプレイに記録する
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueuedKeys {
+    pub keyboard: Vec<i32>,
+    pub controller: Vec<i32>,
+    pub mouse_scratch: Vec<i32>,
+}
+
 /// 画面が使う入力の状態。鍵盤、アナログ入力、START/SELECT と操作用のキー
 ///
 /// `BMSPlayerInputProcessor` のうち、機器やウィンドウに依存しない部分。時刻は `now_ms` で渡す
@@ -51,6 +61,12 @@ pub struct GameInput {
     pub shortcuts: ShortcutInput,
     /// 機器のキーと鍵盤の対応。機器はこれが置き換わったら設定し直す
     pub bindings: Option<Arc<PlayModeConfig>>,
+    /// 一番多くのキーを割り当てた機器
+    pub device_type: InputDeviceType,
+    /// 入力の時刻の始点(us)。機器はここからの時間を渡す
+    pub start_time: i64,
+    /// 判定中のプレイのキー
+    pub queued_keys: QueuedKeys,
     /// 押されている修飾キー
     pub modifiers: i32,
     /// アナログ入力のままスクロールに使うか
@@ -68,6 +84,9 @@ impl Default for GameInput {
             keys: KeyStates::new(),
             shortcuts: ShortcutInput::default(),
             bindings: None,
+            device_type: InputDeviceType::Keyboard,
+            start_time: 0,
+            queued_keys: QueuedKeys::default(),
             modifiers: 0,
             analog_scroll: true,
             analog: [AnalogKey::default(); KeyStates::KEYS],
@@ -79,7 +98,101 @@ impl Default for GameInput {
     }
 }
 
+/// 使えるキーだけを、重複なく番号の順に並べる
+fn event_keys<'a>(keys: impl IntoIterator<Item = &'a i32>) -> Vec<i32> {
+    let keys = keys.into_iter().copied();
+    let keys: BTreeSet<_> = keys
+        .filter(|&key| (0..KeyStates::KEYS as i32).contains(&key))
+        .collect();
+    keys.into_iter().collect()
+}
+
+/// 機器が押した順にキューへ入れるキー
+fn queued_keys(bindings: &PlayModeConfig) -> QueuedKeys {
+    let assigned = |keys: &[i32], end: i32| {
+        let keys = (0..).zip(keys);
+        let keys = keys.filter(move |(_, key)| (0..end).contains(*key));
+        keys.map(|(i, _)| i).collect::<Vec<i32>>()
+    };
+    let controllers = bindings.controller().iter();
+    let controllers =
+        controllers.flat_map(|controller| assigned(&controller.keys, bm_keys::MAX_ID));
+    let mouse = &bindings.keyboard.mouse_scratch_config;
+    let mouse_scratch = if mouse.mouse_scratch_enabled {
+        assigned(&mouse.keys, 4)
+    } else {
+        Vec::new()
+    };
+    QueuedKeys {
+        keyboard: assigned(&bindings.keyboard.keys, i32::MAX),
+        controller: event_keys(&controllers.collect::<Vec<_>>()),
+        mouse_scratch,
+    }
+}
+
 impl GameInput {
+    /// プレイするモードの設定にする。複数の機器に割り当てたキーは、キーボード、コントローラー、MIDI の順に
+    /// 最初のものだけを使う。設定からも、残りの割り当てを消す
+    pub fn set_play_config(&mut self, config: &mut PlayModeConfig) {
+        let mut used = vec![false; config.keyboard.keys.len()];
+        self.keys.release_from(used.len());
+        let mut count = |keys: &mut [i32]| {
+            let mut count = 0;
+            for (key, used) in keys.iter_mut().zip(&mut used) {
+                if *used {
+                    *key = -1;
+                } else if *key != -1 {
+                    *used = true;
+                    count += 1;
+                }
+            }
+            count
+        };
+        let keyboard = count(&mut config.keyboard.keys);
+        let controllers = config.controller_mut().iter_mut();
+        let controller: i32 = controllers
+            .map(|controller| count(&mut controller.keys))
+            .sum();
+        let mut midi = 0;
+        for (key, used) in config.midi.keys.iter_mut().zip(used) {
+            if used {
+                *key = None;
+            } else {
+                midi += 1;
+            }
+        }
+        self.device_type = if keyboard >= controller && keyboard >= midi {
+            InputDeviceType::Keyboard
+        } else if controller >= midi {
+            InputDeviceType::BmController
+        } else {
+            InputDeviceType::Midi
+        };
+        self.bindings = Some(Arc::new(config.clone()));
+    }
+
+    /// 判定を始める。リプレイなら、記録したキーをキューに通す
+    pub fn begin_judge(&mut self, replay: Option<&ReplayData>) {
+        self.queued_keys = match (replay, &self.bindings) {
+            (Some(replay), _) => QueuedKeys {
+                keyboard: event_keys(replay.keyboard_event_keys.iter().flatten()),
+                controller: event_keys(replay.controller_event_keys.iter().flatten()),
+                mouse_scratch: event_keys(replay.mouse_scratch_event_keys.iter().flatten()),
+            },
+            (None, Some(bindings)) if self.keys.is_enabled() => queued_keys(bindings),
+            _ => QueuedKeys::default(),
+        };
+        let keys = &self.queued_keys;
+        let keys = [&keys.keyboard, &keys.controller, &keys.mouse_scratch];
+        let keys = keys.into_iter().flatten().map(|&key| key as usize);
+        self.keys.begin_judge(keys, replay.is_some());
+    }
+
+    /// 記録したキー入力
+    pub fn key_log(&self) -> Vec<Option<KeyInputLog>> {
+        self.keys.log().iter().cloned().map(Some).collect()
+    }
+
     pub fn is_pressed(&self, key: usize) -> bool {
         self.keys.is_pressed(key)
     }

@@ -3,6 +3,7 @@
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod play;
 mod result;
 mod selector;
 mod world;

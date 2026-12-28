@@ -1,0 +1,14 @@
+{
+  "starttime": 2200,
+  "endtime": 3200,
+  "gaugecategory": "SEVENKEYS",
+  "gaugetype": 2,
+  "startgauge": 20,
+  "random": 0,
+  "random2": 0,
+  "doubleop": 0,
+  "judgerank": 75,
+  "freq": 100,
+  "total": 300.0,
+  "graphtype": 0
+}

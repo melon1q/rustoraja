@@ -216,14 +216,14 @@ pub trait PlayView {
     fn mode(&self) -> Option<Mode>;
     fn judge_algorithm(&self, main: &MainContext) -> JudgeAlgorithm;
     /// 実際に使った譜面のオプション
-    fn option_information(&self) -> &ReplayData;
+    fn option_information(&self) -> Option<&ReplayData>;
     /// 曲の長さ(ミリ秒)
     fn playtime(&self) -> i32;
     fn practice(&self) -> &PracticeConfiguration;
     fn practice_mut(&mut self) -> &mut PracticeConfiguration;
     /// BATTLE か
     fn is_battle(&self) -> bool;
-    fn is_poor_layer_showing(&self, player: usize) -> bool;
+    fn is_poor_layer_showing(&self, main: &MainContext, player: usize) -> bool;
 }
 
 /// リプレイの保存状態

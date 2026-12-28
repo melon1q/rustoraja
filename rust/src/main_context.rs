@@ -10,7 +10,7 @@ use crate::input::GameInput;
 use crate::ir::{IrStatus, RankingDataCache, SharedRanking};
 use crate::java_random::JavaRandom;
 use crate::message_queue::{MessageQueue, MessageScope};
-use crate::play::TargetProperty;
+use crate::play::{PomyuCharaProcessor, TargetProperty};
 use crate::player_resource::ResourceEnvironment;
 use crate::select::bar::{Bar, SongLibrary};
 use crate::skin::skin_config::SkinOffset;
@@ -39,6 +39,8 @@ pub enum Request {
         text: String,
         message: String,
     },
+    /// 演奏が終わった。録画ソフトに知らせる
+    PlayEnded,
     /// 検索する文字を入力してもらう
     OpenSearchInput,
     Exit,
@@ -52,8 +54,31 @@ pub enum Request {
     },
 }
 
+/// プレイスキンの、画面の進み方に関わる設定
+#[derive(Debug, Clone, Default)]
+pub struct PlaySkinState {
+    /// 読み込みを始めるまでと、読み込みの最短の時間(ms)
+    pub load_start: i64,
+    pub load_end: i64,
+    /// READY から演奏を始めるまでの時間(ms)
+    pub play_start: i64,
+    /// 閉店の時間(ms)
+    pub close: i64,
+    /// 演奏が終わってからフェードアウトするまでの時間(ms)
+    pub finish_margin: i64,
+    /// 判定表示の数
+    pub judge_regions: usize,
+    /// ボムを出す一番下の判定
+    pub bomb_judge: usize,
+    /// ノートの拡大率(%)。幅と高さ
+    pub note_expansion_rate: [i32; 2],
+    /// BATTLE で 1P と 2P の入力を入れ替える
+    pub is_flip_side: bool,
+    pub pomyu: PomyuCharaProcessor,
+}
+
 /// 画面から見える、表示中のスキンの状態
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct SkinState {
     /// 名前と作者。スキンがなければ `None`
     pub credit: Option<(String, String)>,
@@ -67,6 +92,8 @@ pub struct SkinState {
     pub rank_time: i64,
     /// スキンの文字を編集中か
     pub is_editing_text: bool,
+    /// プレイスキンでなければ `None`
+    pub play: Option<PlaySkinState>,
 }
 
 /// 全ての画面が共有するもの

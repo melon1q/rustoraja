@@ -1268,7 +1268,7 @@ fn favorite(state: StateRef, favorite: i32, invisible: i32) -> Value {
 fn chart_option(state: StateRef<'_>) -> Result<Option<&ReplayData>, ()> {
     let resource = &state.main.resource;
     if let Some(play) = state.screen.play() {
-        Ok(Some(play.option_information()))
+        Ok(play.option_information())
     } else if state.screen.result().is_some() {
         Ok(resource.replay.as_ref())
     } else if let Some(option) = resource.chart_option.as_ref().filter(|_| state.is_decide()) {
@@ -1375,7 +1375,7 @@ fn assigned_lane(state: StateRef, key: i32) -> Value {
 fn find_assigned_lane(state: StateRef, key: i32) -> Value {
     let (side, key) = ((key / SIDE_2P) as usize, key % SIDE_2P);
     let (replay, mode) = match state.screen.play() {
-        Some(play) => (play.option_information(), play.mode()?),
+        Some(play) => (play.option_information()?, play.mode()?),
         None => {
             state.music_result()?;
             let resource = &state.main.resource;

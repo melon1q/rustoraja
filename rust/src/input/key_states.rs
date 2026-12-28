@@ -179,6 +179,16 @@ impl KeyStates {
         }
     }
 
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// `first` 以降のキーを、記録せずに離した状態にする
+    pub(super) fn release_from(&mut self, first: usize) {
+        self.pressed[first..].fill(false);
+        self.changed_times[first..].fill(None);
+    }
+
     pub fn set_overlay(&mut self, overlay: bool) {
         self.overlay = overlay;
     }

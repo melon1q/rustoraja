@@ -24,6 +24,8 @@ use crate::{
 };
 
 /// ゲージの種類ごとの、時間に沿ったゲージの値
+pub use crate::play::secondary_judging_group::GaugeHistory;
+
 pub type GaugeLog = Vec<Vec<f32>>;
 
 /// 譜面の読み込みに使う設定とデータベース
@@ -43,15 +45,6 @@ pub struct AlternateResultScore {
     pub gauge_history: Option<Arc<GaugeHistory>>,
     /// 全てのノーツを判定し終えたか
     pub completed: bool,
-}
-
-/// 他のルールのゲージの推移。時刻は曲の時刻(マイクロ秒)
-#[derive(Debug, Clone, PartialEq)]
-pub struct GaugeHistory {
-    pub gauge: GrooveGauge,
-    pub values: GaugeLog,
-    pub times_us: Vec<i64>,
-    pub duration_us: i64,
 }
 
 /// 譜面のファイル。書庫の中や Web 上にあってもよい
@@ -478,6 +471,11 @@ impl PlayerResource {
     /// BMSの音源、BGAデータの読み込みが終わっているか
     pub fn media_load_finished(&self) -> bool {
         self.bms.media_load_finished()
+    }
+
+    /// 音声を探すフォルダ
+    pub fn chart_directory(&self) -> Option<SongResource> {
+        Some(self.chart.as_ref()?.parent())
     }
 
     /// コースの譜面を読む。一つでも読めなければ `false`

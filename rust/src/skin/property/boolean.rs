@@ -481,7 +481,8 @@ fn poor_layer(state: StateRef, param: i32) -> bool {
     let Some((play, parts)) = state.screen.play().zip(state.play_parts()) else {
         return false;
     };
-    (player == 0 || parts.judge.is_battle()) && play.is_poor_layer_showing(player) == is_showing
+    (player == 0 || parts.judge.is_battle())
+        && play.is_poor_layer_showing(state.main, player) == is_showing
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
