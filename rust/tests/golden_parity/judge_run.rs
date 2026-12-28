@@ -374,7 +374,7 @@ impl Play {
                 score.judge_algorithm.unwrap().name(),
                 score.rule.unwrap().name(),
                 score.rule_max_score(),
-                score.id,
+                score.sha256,
                 score
                     .decode_ghost()
                     .map_or("null".into(), |ghost| format!("{ghost:?}")),

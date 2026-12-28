@@ -284,7 +284,7 @@ impl JudgeCore {
         let side = |notes: usize| {
             let mut score = ScoreData::new(settings.original_mode);
             score.notes = notes as i32;
-            score.id.clone_from(&model.sha256);
+            score.sha256.clone_from(&model.sha256);
             score.judge_algorithm = Some(setup.algorithm);
             score.rule = Some(setup.rule);
             Side {
