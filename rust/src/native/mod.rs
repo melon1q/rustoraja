@@ -16,6 +16,7 @@ use beatoraja::ir::ir_connection_manager;
 use beatoraja::main_loader::Arguments;
 use beatoraja::skin::{SkinConfig, SkinType};
 use beatoraja::{Config, IrConfig, PlaySide, PlayerConfig};
+use sha2::{Digest, Sha256};
 
 struct Logger;
 static LOGGER: Logger = Logger;
@@ -157,13 +158,15 @@ fn smoke(
         }
         std::fs::write(dir.path().join("test.wav"), wave).map_err(|error| error.to_string())?;
         std::fs::write(&chart, "#PLAYER 1\n#TITLE Native smoke test\n#BPM 120\n#PLAYLEVEL 1\n#RANK 2\n#TOTAL 100\n#WAV01 test.wav\n#00111:0100\n#00211:0100\n").map_err(|error| error.to_string())?;
+        let data = std::fs::read(&chart).map_err(|error| error.to_string())?;
+        let sha256 = format!("{:x}", Sha256::digest(data));
         let launch = beatoraja::main_controller::Launch {
             chart: Some((chart, beatoraja::BmsPlayerMode::PLAY)),
             is_song_updated: true,
             ..Default::default()
         };
         game::run(sdl, video, audio, config, player, launch, root, true)?;
-        server.check("Native smoke test")
+        server.check(&sha256)
     })();
     std::env::set_current_dir(previous).map_err(|error| error.to_string())?;
     result

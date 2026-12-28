@@ -12,11 +12,12 @@ use beatoraja::ir::{
 
 pub const NAME: &str = "Smoke IR";
 
-/// What the server received: the logins, and the chart and note count of the scores
+/// What the server received: the logins, and the hash of the chart, the one of the score and the note
+/// count of each score
 #[derive(Default)]
 struct Received {
     logins: usize,
-    scores: Vec<(String, i32)>,
+    scores: Vec<(String, String, i32)>,
 }
 
 #[derive(Clone, Default)]
@@ -39,7 +40,7 @@ impl Server {
     }
 
     /// The played chart must have been sent once, by a user who has logged in.
-    pub fn check(&self, title: &str) -> Result<(), String> {
+    pub fn check(&self, sha256: &str) -> Result<(), String> {
         // Scores are sent by a thread of their own.
         let deadline = Instant::now() + Duration::from_secs(5);
         while self.received(|received| received.scores.is_empty()) && Instant::now() < deadline {
@@ -49,7 +50,7 @@ impl Server {
             if received.logins == 0 {
                 return Err("Native smoke test: the IR login did not work".into());
             }
-            if received.scores != [(title.to_owned(), 2)] {
+            if received.scores != [(sha256.to_owned(), sha256.to_owned(), 2)] {
                 let scores = &received.scores;
                 return Err(format!("Native smoke test: the IR received {scores:?}"));
             }
@@ -97,7 +98,7 @@ impl IrConnection for Server {
     }
 
     fn send_play_data(&self, chart: &IrChartData, score: &IrScoreData) -> IrResult<()> {
-        let score = (chart.title.clone(), score.notes);
+        let score = (chart.sha256.clone(), score.sha256.clone(), score.notes);
         self.received(|received| received.scores.push(score));
         Ok(())
     }

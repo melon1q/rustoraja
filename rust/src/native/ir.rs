@@ -46,10 +46,10 @@ fn register_plugins(root: &Path) -> Result<(), String> {
             "{WORKER}, which runs the IR plugins, is missing next to the program."
         ));
     }
-    let java = java_candidates(root).into_iter().find(|java| {
-        let version = version(java);
-        log::info!("{} is Java {version:?}", java.display());
-        version.is_some_and(|version| version >= MIN_JAVA)
+    let java = java_candidates(root).into_iter().find_map(|java| {
+        let (runtime, version) = runtime(&java)?;
+        log::info!("{} is Java {version}", runtime.display());
+        (version >= MIN_JAVA).then_some(runtime)
     });
     let java = java.ok_or_else(|| {
         format!("The IR plugins need Java {MIN_JAVA} or later in jre, JAVA_HOME or PATH.")
@@ -90,21 +90,43 @@ fn java_candidates(root: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-/// Reads the `release` file of the runtime. A launcher outside of a runtime is asked instead.
-fn version(java: &Path) -> Option<u32> {
+/// The program that really is the JVM, and its version. `java` in `PATH` may only start another one
+/// as its child, which would survive when a worker that does not answer is stopped.
+fn runtime(java: &Path) -> Option<(PathBuf, u32)> {
     let home = java.parent().and_then(Path::parent);
     let release = home.and_then(|home| fs::read_to_string(home.join("release")).ok());
-    let release = release.as_deref().and_then(|release| {
+    let version = release.as_deref().and_then(|release| {
         let mut lines = release.lines();
         parse_version(lines.find_map(|line| line.strip_prefix("JAVA_VERSION="))?)
     });
-    release.or_else(|| {
-        let output = Command::new(java).arg("-version").output().ok()?;
-        // `java version "1.8.0_503"`, after possible notes about JAVA_TOOL_OPTIONS
-        let text = String::from_utf8_lossy(&output.stderr).into_owned();
-        let mut lines = text.lines();
-        parse_version(lines.find_map(|line| Some(line.split_once(" version ")?.1))?)
-    })
+    if let Some(version) = version {
+        return Some((java.into(), version));
+    }
+    let mut command = Command::new(java);
+    command.args(["-XshowSettings:properties", "-version"]);
+    let output = command.output().ok()?;
+    let (home, version) = parse_settings(&String::from_utf8_lossy(&output.stderr))?;
+    let runtime = home.join("bin").join(JAVA);
+    // A path that cannot be decoded is not found, and the given program works as well.
+    Some((
+        if runtime.is_file() {
+            runtime
+        } else {
+            java.into()
+        },
+        version,
+    ))
+}
+
+fn parse_settings(settings: &str) -> Option<(PathBuf, u32)> {
+    let value = |name: &str| {
+        let mut pairs = settings.lines().filter_map(|line| line.split_once(" = "));
+        Some(pairs.find(|(key, _)| key.trim() == name)?.1.trim())
+    };
+    Some((
+        value("java.home")?.into(),
+        parse_version(value("java.version")?)?,
+    ))
 }
 
 /// `"21.0.1"` is 21, `"1.8.0_503"` is 8
@@ -131,6 +153,15 @@ mod tests {
         assert_eq!(version("\"26-ea\" 2026-03-17"), Some(26));
         assert_eq!(version("\"1.8.0_503\""), Some(8));
         assert_eq!(version("unknown"), None);
+    }
+
+    #[test]
+    fn settings_of_a_runtime() {
+        let settings = "Property settings:\n    java.home = C:\\Java\\jdk 21\n    \
+                        java.vendor.url = x\n    java.version = 21.0.1\n\nopenjdk version";
+        let expected = (PathBuf::from("C:\\Java\\jdk 21"), 21);
+        assert_eq!(parse_settings(settings), Some(expected));
+        assert_eq!(parse_settings("Error"), None);
     }
 
     #[test]
