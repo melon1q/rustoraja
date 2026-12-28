@@ -2,7 +2,7 @@ use beatoraja::launcher::{
     PRIMARY_RULES, secondary_rules, selected_primary_rule, set_secondary_rule,
 };
 use beatoraja::pattern::KeyModeConvert;
-use beatoraja::play::JudgeAlgorithm;
+use beatoraja::play::{JudgeAlgorithm, TargetProperty};
 use beatoraja::{PlayConfig, PlayerConfig};
 
 use super::ui::{NOTE, Ui};
@@ -148,6 +148,17 @@ fn play_config(ui: &mut Ui<'_, '_>, config: &mut PlayConfig) {
     ui.thousandths("Lift", &mut config.lift);
     ui.toggle("Enable Hidden", &mut config.enablehidden);
     ui.thousandths("Hidden", &mut config.hidden);
+    ui.toggle("Enable CONSTANT", &mut config.enable_constant);
+    ui.enabled = config.enable_constant;
+    let range = PlayConfig::CONSTANT_FADEIN_MIN..=PlayConfig::CONSTANT_FADEIN_MAX;
+    ui.int(
+        "Fade-in time (ms)",
+        &mut config.constant_fadein_time,
+        range,
+        1,
+    );
+    ui.tip("CONSTANT fade-in time");
+    ui.enabled = true;
 }
 
 fn options(ui: &mut Ui<'_, '_>, player: &mut PlayerConfig) {
@@ -163,7 +174,11 @@ fn options(ui: &mut Ui<'_, '_>, player: &mut PlayerConfig) {
     ui.index("Long Note type", &mut player.lnmode, &LONG_NOTES);
     let targets = &player.targetlist;
     let current = targets.iter().position(|target| *target == player.targetid);
-    if let Some(index) = ui.select("Target Score", current, targets) {
+    let names = targets
+        .iter()
+        .map(|id| TargetProperty::from_id(id).name(|_| None));
+    let names: Vec<_> = names.collect();
+    if let Some(index) = ui.select("Target Score", current, &names) {
         player.targetid = targets[index].clone();
     }
     ui.index(

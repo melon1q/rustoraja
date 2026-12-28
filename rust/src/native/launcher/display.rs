@@ -135,7 +135,7 @@ impl Launcher {
         let range = AudioConfig::DEVICE_SIMULTANEOUS_SOURCES_MIN
             ..=AudioConfig::DEVICE_SIMULTANEOUS_SOURCES_MAX;
         ui.int("Simultaneous Audio Sources", sources, range, 1);
-        let mut rates = vec![0, 44100, 48000];
+        let mut rates = vec![0, 44100, 48000, 96000];
         if !rates.contains(&audio.sample_rate) {
             rates.push(audio.sample_rate);
         }

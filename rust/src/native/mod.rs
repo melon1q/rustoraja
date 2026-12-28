@@ -13,7 +13,7 @@ use beatoraja::audio_config::DriverType;
 use beatoraja::ir::ir_connection_manager;
 use beatoraja::main_loader::Arguments;
 use beatoraja::skin::{SkinConfig, SkinType};
-use beatoraja::{Config, PlaySide, PlayerConfig};
+use beatoraja::{Config, IrConfig, PlaySide, PlayerConfig};
 
 struct Logger;
 static LOGGER: Logger = Logger;
@@ -108,6 +108,10 @@ fn smoke(
             }
             player.set_skin_config(kind, PlaySide::P1, Some(skin));
         }
+        // An account of the Java version, whose IR is not built in
+        let mut ir = IrConfig::new("Other IR");
+        ir.set_userid("smoke");
+        player.irconfig = vec![ir];
         launcher::smoke(video, audio, config.clone(), player.clone())?;
         game::run(
             sdl,

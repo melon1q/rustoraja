@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use beatoraja::bms::model::Mode;
 use beatoraja::skin::SkinType;
 use beatoraja::skin::text::Fonts;
-use beatoraja::{Config, IrConfig, PlaySide, PlayerConfig};
+use beatoraja::{Config, PlaySide, PlayerConfig};
 use sdl2::event::Event;
 use sdl2::keyboard::{Keycode, Mod, Scancode};
 use sdl2::{AudioSubsystem, VideoSubsystem};
@@ -321,8 +321,6 @@ pub fn smoke(
         state: State::default(),
         folder: std::env::var_os("RUSTORAJA_SMOKE_PREVIEW").map(PathBuf::from),
     };
-    // Accounts of the Java version must survive.
-    smoke.launcher.player.irconfig = vec![IrConfig::new("Other IR")];
     smoke.wait_until(|launcher| launcher.skins.is_ready(), "loading skins")?;
     smoke.show_pages()?;
     smoke.use_pages()?;
