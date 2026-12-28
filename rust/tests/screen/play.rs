@@ -1,12 +1,16 @@
 use std::path::Path;
 
 use beatoraja::bms::model::Mode as KeyMode;
+use beatoraja::graphics::{Rectangle, TextureRegion};
 use beatoraja::input::KeyEvent;
 use beatoraja::input::keyboard::ControlKey;
 use beatoraja::main_context::PlaySkinState;
-use beatoraja::main_state::{PlayState, PlayView, ReplayStatus, ResultView, Screen};
-use beatoraja::play::{BmsPlayer, GrooveGauge, SecondaryScoringRule};
+use beatoraja::main_state::{
+    PlayState, PlayView, ReplayStatus, ResultView, Screen, StateMut, StateRef,
+};
+use beatoraja::play::{BmsPlayer, GrooveGauge, LaneSource, SecondaryScoringRule, SkinNote};
 use beatoraja::result::MusicResult;
+use beatoraja::skin::object::{Canvas, Paint, Rotation, SkinObject};
 use beatoraja::skin::skin_property::*;
 use beatoraja::{BmsPlayerMode, ClearType, MainStateType};
 
@@ -185,6 +189,68 @@ fn autoplay_hits_everything_and_leaves() {
     assert_eq!(player.score().rate(), 1.0);
     assert!(world.main.resource.score.is_none());
     assert!(world.main.input.keys.is_enabled());
+}
+
+/// The areas of everything drawn
+#[derive(Debug, Default)]
+struct Areas(Vec<Rectangle>);
+
+impl Canvas for Areas {
+    fn draw(&mut self, _: &TextureRegion, area: Rectangle, _: Option<Rotation>, _: &Paint) {
+        self.0.push(area);
+    }
+
+    fn push_clip(&mut self, _: Rectangle) -> bool {
+        true
+    }
+
+    fn pop_clip(&mut self) {}
+}
+
+#[test]
+fn notes_fall_during_a_play() {
+    let mut world = World::new();
+    // The notes cross the lane, 500 pixels high, in 500 ms: a pixel is a millisecond.
+    let config = &mut world
+        .main
+        .player
+        .play_config_mut(KeyMode::Beat7K)
+        .playconfig;
+    config.duration = 500;
+    config.enablelanecover = false;
+    let mut player = BmsPlayer::new();
+    select(&mut world, "one", BmsPlayerMode::AUTOPLAY);
+    enter(&mut world, &mut player);
+    let lanes = (0..8).map(|lane| LaneSource {
+        region: Rectangle::new(lane as f32 * 10.0, 0.0, 10.0, 500.0),
+        scale: 4.0,
+        ..LaneSource::default()
+    });
+    let mut notes = SkinNote::new(lanes.collect(), 80.0);
+    let mut seen = 0;
+    while world.main.timer.elapsed(TIMER_PLAY).unwrap_or(0) < 3900 {
+        world.frame(&mut player, 10);
+        let main = &mut world.main;
+        let screen = &mut player;
+        notes.prepare(main.timer.now_time(), StateRef { main, screen });
+        let mut areas = Areas::default();
+        notes.draw(&mut areas, &mut StateMut { main, screen });
+        let Some(played) = main.timer.elapsed(TIMER_PLAY) else {
+            continue;
+        };
+        for (key, time) in NOTES {
+            let height = time - played;
+            if (10..=490).contains(&height) {
+                let is_note = |area: &Rectangle| {
+                    (area.x - key as f32 * 10.0).abs() < 1.0
+                        && (area.y - height as f32).abs() <= 2.0
+                };
+                assert!(areas.0.iter().any(is_note), "{key} at {played}: {areas:?}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 200, "{seen}");
 }
 
 #[test]

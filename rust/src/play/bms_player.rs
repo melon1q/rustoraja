@@ -1294,7 +1294,6 @@ impl BmsPlayer {
             smoother.reset();
             return 0;
         };
-        let origin = origin * 1000;
         if main.config.vsync {
             smoother.sample(chart_time, origin, main.refresh_rate)
         } else {
@@ -1388,7 +1387,7 @@ impl PlayView for BmsPlayer {
         let start = [TIMER_PLAY, TIMER_CHART_PREVIEW]
             .into_iter()
             .find_map(|timer| main.timer.get(timer));
-        start.map_or(0, |start| time - start) + i64::from(main.player.judgetiming)
+        start.map_or(0, |start| time - start / 1000) + i64::from(main.player.judgetiming)
     }
 
     fn draw_lanes(
