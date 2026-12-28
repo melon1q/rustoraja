@@ -134,7 +134,7 @@ impl SkinConfiguration {
         let Some(header) = self.header() else {
             return;
         };
-        let fonts = fonts.unwrap_or_default();
+        let fonts = fonts.unwrap_or_else(|| main.fonts.fresh());
         let Some(mut context) = PreviewContext::load(main, kind, header, &config, fonts) else {
             log::warn!(
                 "スキンプレビューを読み込めません : {}",

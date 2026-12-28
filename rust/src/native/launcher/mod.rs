@@ -654,7 +654,7 @@ pub fn show(
         .map_err(|error| error.to_string())?;
     let creator = canvas.texture_creator();
     let mut renderer = Renderer::new(canvas, &creator, SIZE)?;
-    let fonts = Fonts::default();
+    let fonts = Fonts::with_system_hangul();
     let mut pump = sdl.event_pump()?;
     let mut launcher = Launcher::new(config, player, audio, monitors::list(video));
     let mut state = State::default();

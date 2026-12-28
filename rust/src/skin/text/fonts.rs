@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::bitmap_font::{BitmapFont, BitmapFontType};
-use super::fallback_font_policy::{self as policy, LanguageTag, is_scalable};
+use super::fallback_font_policy::{self as policy, LanguageTag, Script, is_scalable};
 use super::font_file::{FontFile, FontFiles};
 use super::layout::{Fit, Layout, TextAlign};
 use super::vector_typeface::{FontChain, VectorTypeface};
@@ -18,6 +18,8 @@ type BitmapKey = (PathBuf, BitmapFontType);
 #[derive(Default)]
 pub struct Fonts {
     files: FontFiles,
+    /// フォルダーにハングルのフォントがないときに使う、OS のフォントの候補
+    hangul: Vec<PathBuf>,
     /// スキンに関係なく使う代替フォント
     globals: OnceCell<Rc<[NamedFont]>>,
     bitmaps: RefCell<HashMap<BitmapKey, Option<Rc<BitmapFont>>>>,
@@ -41,6 +43,39 @@ fn existing(path: &Path) -> PathBuf {
 }
 
 impl Fonts {
+    /// フォルダーにハングルのフォントがなければ、Windows のフォントで補う
+    pub fn with_system_hangul() -> Self {
+        let directory = std::env::var_os("SystemRoot").filter(|_| cfg!(windows));
+        let fonts = directory.map(|directory| Path::new(&directory).join("Fonts"));
+        let candidates = ["malgun.ttf", "gulim.ttc", "batang.ttc"];
+        Self {
+            hangul: fonts.map_or_else(Vec::new, |fonts| {
+                candidates.map(|name| fonts.join(name)).into()
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// 同じ設定で、まだ何も読み込んでいないもの
+    pub fn fresh(&self) -> Self {
+        Self {
+            hangul: self.hangul.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// ほかのどのフォントにもない文字だけに使うように、最後に加える
+    fn add_hangul(&self, fonts: &mut Vec<NamedFont>) {
+        let has_hangul = |(_, font): &NamedFont| font.languages().scripts.contains(&Script::Hangul);
+        if fonts.iter().any(has_hangul) {
+            return;
+        }
+        let candidates = self.hangul.iter().filter(|path| path.is_file());
+        let mut candidates = candidates
+            .filter_map(|path| Some((path.clone(), self.files.open(path, Some(policy::WEIGHT))?)));
+        fonts.extend(candidates.find(has_hangul));
+    }
+
     fn globals(&self) -> &[NamedFont] {
         self.globals.get_or_init(|| {
             let paths = policy::collect(Path::new(policy::DIRECTORY)).into_iter();
@@ -51,6 +86,7 @@ impl Fonts {
                 .collect();
             let user = LanguageTag::of_user();
             policy::prefer_language(&mut fonts, |(_, font)| font.languages(), user.as_ref());
+            self.add_hangul(&mut fonts);
             fonts.into()
         })
     }
@@ -167,6 +203,23 @@ mod tests {
         assert!(truncated.glyphs(0.0, 0.0).count() < whole.glyphs(0.0, 0.0).count());
         let wrapped = layout(text, limit, TextAlign::Left, Fit::Wrap);
         assert!(wrapped.width <= limit + 1.0 && wrapped.height > whole.height * 1.5);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn hangul_comes_from_windows_only_when_no_other_font_has_it() {
+        let fonts = Fonts::with_system_hangul();
+        let Some(malgun) = fonts.hangul.first().filter(|path| path.is_file()) else {
+            return;
+        };
+        let mut list = Vec::new();
+        fonts.add_hangul(&mut list);
+        assert_eq!((list.len(), &list[0].0), (1, malgun));
+        fonts.add_hangul(&mut list);
+        assert_eq!(list.len(), 1);
+        let mut list = Vec::new();
+        Fonts::default().add_hangul(&mut list);
+        assert!(list.is_empty());
     }
 
     #[test]

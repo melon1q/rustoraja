@@ -18,7 +18,7 @@ use beatoraja::select::BarManager;
 use beatoraja::select::bar_manager::BarEnvironment;
 use beatoraja::skin::object::SkinObject;
 use beatoraja::skin::property::Writer;
-use beatoraja::skin::text::{SkinText, TextAlign};
+use beatoraja::skin::text::{Fonts, SkinText, TextAlign};
 use beatoraja::skin::{Skin, SkinType, skin_loader};
 use beatoraja::{Config, MainContext, MainController, MainStateType, PlayerConfig};
 use sdl2::event::{Event, WindowEvent};
@@ -690,6 +690,7 @@ pub fn run(
             return Err(error.to_string());
         }
     };
+    main.fonts = Fonts::with_system_hangul();
     if let Ok(mode) = renderer.canvas.window().display_mode() {
         main.refresh_rate = mode.refresh_rate;
     }
