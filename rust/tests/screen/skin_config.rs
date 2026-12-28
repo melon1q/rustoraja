@@ -272,6 +272,26 @@ fn broken_skins_do_not_hide_the_others() {
     assert_eq!(view.names(), ["Double"]);
 }
 
+/// The launcher saves the absolute path of a skin, while the screen finds it below a relative folder.
+#[test]
+fn a_skin_chosen_in_the_launcher_is_selected() {
+    let saved = std::path::absolute("../skin/default/graderesult.json").unwrap();
+    let mut world = World::new();
+    let config = SkinConfig {
+        path: Some(saved.to_string_lossy().into_owned()),
+        ..SkinConfig::default()
+    };
+    let kind = SkinType::CourseResult;
+    let player = &mut world.main.player;
+    player.set_skin_config(kind, PlaySide::P1, Some(config));
+    let mut view = SkinSettings::enter(world, Path::new("../skin"));
+    view.select(kind);
+    assert_eq!(
+        view.screen.header().unwrap().path.file_name(),
+        saved.file_name()
+    );
+}
+
 #[test]
 fn lists_the_default_skins() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skin");

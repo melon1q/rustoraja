@@ -142,10 +142,10 @@ impl SkinConfiguration {
             .filter(|&index| self.all[index].skin_type == Some(kind))
             .collect();
         let path = self.config(main).and_then(|config| config.path.clone());
+        // ランチャーで選んだスキンのパスは絶対パスになっている
         let selected = path.filter(|path| !path.is_empty()).and_then(|path| {
-            let path = Path::new(&path);
             let mut skins = self.available.iter();
-            skins.rposition(|&index| self.all[index].path == path)
+            skins.rposition(|&index| is_same_path(self.all[index].path.to_str(), Some(&path)))
         });
         self.select_skin(main, selected);
     }
