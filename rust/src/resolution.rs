@@ -1,8 +1,9 @@
 use std::fmt;
 
 /// 解像度
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Resolution {
+    #[default]
     Sd,
     Svga,
     Xga,

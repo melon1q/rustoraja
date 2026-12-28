@@ -434,6 +434,10 @@ impl Player {
                 )
             }
             "last_mode" => {
+                // 秒の変わり目の前後に書いた記録の順が、時計で変わらないようにする
+                let connection = Connection::open(self.profile.join("score.db")).unwrap();
+                let sql = "UPDATE score SET date = ?1 + 1 WHERE date > ?1";
+                connection.execute(sql, [RECENT]).unwrap();
                 let hash = &self.models[line.arg::<usize>(0)].sha256;
                 data.last_played_ln_mode(hash, line.arg(1)).to_string()
             }

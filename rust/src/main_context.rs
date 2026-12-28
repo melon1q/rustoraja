@@ -13,7 +13,8 @@ use crate::message_queue::{MessageQueue, MessageScope};
 use crate::play::{PomyuCharaProcessor, TargetProperty};
 use crate::player_resource::ResourceEnvironment;
 use crate::select::bar::{Bar, SongLibrary};
-use crate::skin::skin_config::SkinOffset;
+use crate::skin::SkinCalls;
+use crate::skin::object::SkinOffset;
 use crate::skin::skin_property;
 use crate::song::{SongData, SongDatabaseAccessor};
 use crate::system_sound_manager::{SoundType, SystemSoundManager};
@@ -115,6 +116,9 @@ pub struct MainContext {
     /// スキンが動かせる位置。添字はオフセットの ID
     pub offsets: Vec<SkinOffset>,
     pub skin: SkinState,
+    pub skin_calls: SkinCalls,
+    /// スキンの座標でのマウスの位置
+    pub mouse: (i32, i32),
     pub rankings: RankingDataCache<SharedRanking>,
     pub random: JavaRandom,
     pub fps: i32,
@@ -157,6 +161,8 @@ impl MainContext {
             targets: Vec::new(),
             offsets: vec![SkinOffset::default(); skin_property::OFFSET_MAX as usize + 1],
             skin: SkinState::default(),
+            skin_calls: SkinCalls::default(),
+            mouse: (0, 0),
             rankings: RankingDataCache::default(),
             random: JavaRandom::from_entropy(),
             fps: 0,

@@ -1244,7 +1244,7 @@ impl Screen for BmsPlayer {
             .update(&mut main.timer, &stage.lane_property, keys, pressed);
         let first = OFFSET_SCRATCHANGLE_1P as usize;
         for (offset, angle) in main.offsets[first..].iter_mut().zip(angles) {
-            offset.r = angle as i32;
+            offset.r = angle as f32;
         }
     }
 

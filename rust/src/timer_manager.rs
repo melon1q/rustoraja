@@ -1,18 +1,31 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::time::Instant;
 
 use crate::skin::skin_property::TIMER_MAX;
+use crate::skin::skin_property_mapper::is_custom_timer_id;
 
 /// 組み込みタイマーの管理。時間は状態の開始からの μs で、止まっているタイマーは `None`
 ///
-/// カスタムタイマーはスキンが持つので、範囲外の番号は無視する。
+/// スキンが定義したタイマーの値も持つ。知らない番号は無視する。
 pub struct TimerManager {
     /// 状態の開始時間(ns)
     start_time: i64,
     now_micros: i64,
     timers: Box<[Option<i64>; Self::COUNT]>,
+    /// スキンの値を読む関数からも変えられる
+    custom_timers: RefCell<HashMap<i32, CustomTimer>>,
     /// ナノ秒の時計。スキンプレビューでは専用の時計を使う
     clock: Box<dyn Fn() -> i64 + Send>,
+}
+
+/// スキンが定義したタイマー
+#[derive(Debug, Clone, Copy, Default)]
+struct CustomTimer {
+    time: Option<i64>,
+    /// スキンの関数が値を決める。他からは変えられない
+    is_active: bool,
 }
 
 impl fmt::Debug for TimerManager {
@@ -44,6 +57,7 @@ impl TimerManager {
             start_time: 0,
             now_micros: 0,
             timers: Box::new([None; Self::COUNT]),
+            custom_timers: RefCell::default(),
             clock: Box::new(clock),
         };
         timers.restart();
@@ -100,6 +114,9 @@ impl TimerManager {
 
     /// タイマーを開始した時刻(μs)
     pub fn get(&self, id: i32) -> Option<i64> {
+        if is_custom_timer_id(id) {
+            return self.custom_timers.borrow().get(&id)?.time;
+        }
         *self.timers.get(usize::try_from(id).ok()?)?
     }
 
@@ -107,7 +124,41 @@ impl TimerManager {
         self.get(id).is_some()
     }
 
+    /// スキンが定義したタイマーに入れ替える。番号と、関数が値を決めるか
+    pub fn set_custom_timers(&mut self, timers: impl Iterator<Item = (i32, bool)>) {
+        let time = None;
+        let timers = timers.map(|(id, is_active)| (id, CustomTimer { time, is_active }));
+        self.custom_timers = RefCell::new(timers.collect());
+    }
+
+    /// スキンの関数が決めた値にする
+    pub fn update_custom_timer(&self, id: i32, micros: Option<i64>) {
+        if let Some(timer) = self.custom_timers.borrow_mut().get_mut(&id) {
+            timer.time = micros;
+        }
+    }
+
+    /// スキンが値を決めるもの以外のタイマーを変える。無ければ加える
+    pub fn set_custom_timer(&self, id: i32, micros: Option<i64>) {
+        let mut timers = self.custom_timers.borrow_mut();
+        let timer = timers.entry(id).or_default();
+        if !timer.is_active {
+            timer.time = micros;
+        }
+    }
+
+    pub fn stop_custom_timers(&mut self) {
+        let timers = self.custom_timers.get_mut().values_mut();
+        for timer in timers.filter(|timer| !timer.is_active) {
+            timer.time = None;
+        }
+    }
+
     pub fn set(&mut self, id: i32, micros: Option<i64>) {
+        if is_custom_timer_id(id) {
+            self.set_custom_timer(id, micros);
+            return;
+        }
         let index = usize::try_from(id).ok();
         if let Some(timer) = index.and_then(|index| self.timers.get_mut(index)) {
             *timer = micros;

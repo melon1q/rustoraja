@@ -94,7 +94,9 @@ impl Event {
             .or_else(|| entry().map(|entry| Self::builtin(entry.run, entry.param)))
             .unwrap_or_else(|| {
                 Self::from_function(move |state, arg1, arg2| {
-                    state.screen.execute_event(state.main, id, arg1, arg2);
+                    if !state.main.skin_calls.execute_event(id, arg1, arg2) {
+                        state.screen.execute_event(state.main, id, arg1, arg2);
+                    }
                 })
             })
     }

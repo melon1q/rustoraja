@@ -244,6 +244,11 @@ public final class DatabaseGolden {
                 var all = data.readPlayerData();
                 g.line("player", "=", today.getPlaycount(), today.getClear(), today.getEpg(), today.getLms(), today.getPlaytime(), all.getPlaycount(), all.getEpg(), all.getPlaytime(),
                         data.readScoreDatas("clear > 3").size(), data.readScoreDatas("no such column = 1") == null);
+                // Scores written before and after a second ends must not be ordered by the clock.
+                try (var connection = DriverManager.getConnection("jdbc:sqlite:" + profile.resolve("score.db"));
+                        var statement = connection.createStatement()) {
+                    statement.executeUpdate("UPDATE score SET date = " + (RECENT + 1) + " WHERE date > " + RECENT);
+                }
                 g.line("last_mode", slot, lnmode, "=", data.getLastPlayedLnMode(model.getSHA256(), lnmode));
                 var songs = new SongData[models.length + 1];
                 for (int i = 0; i < songs.length; i++) {
