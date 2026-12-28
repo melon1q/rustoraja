@@ -4,6 +4,7 @@ use beatoraja::MainContext;
 use sdl2::event::Event;
 use sdl2::mouse::MouseButton;
 
+use super::display_scale::{display_scale, fitting_scale, scaled};
 use super::launcher::ui::{Input, State, Ui};
 use super::render::Renderer;
 
@@ -31,6 +32,9 @@ impl Default for Panel {
     }
 }
 
+/// What the panels need at least, which a small window has only without the scale
+const ROOM: (u32, u32) = (960, 540);
+
 impl Panel {
     pub fn event(&mut self, event: &Event) {
         match event {
@@ -57,7 +61,7 @@ impl Panel {
         }
     }
 
-    /// `widgets` gets the size of the window. Returns `None` if nothing can be drawn.
+    /// `widgets` gets the size of the window in units that grow with the scale of the display. Returns `None` if nothing can be drawn.
     pub fn draw<T>(
         &mut self,
         main: &MainContext,
@@ -65,10 +69,13 @@ impl Panel {
         widgets: impl FnOnce(&mut Ui<'_, '_>, (f32, f32)) -> T,
     ) -> Option<T> {
         let game = renderer.size;
-        let window = renderer.canvas.window().size();
-        if window.0 == 0 || window.1 == 0 {
+        let window = renderer.canvas.window();
+        let (size, display) = (window.size(), window.display_index().unwrap_or(0));
+        if size.0 == 0 || size.1 == 0 {
             return None;
         }
+        let scale = display_scale(window.subsystem(), display);
+        let window = scaled(size, 1.0 / fitting_scale(scale, ROOM, size));
         let input = Input {
             mouse: to_window(self.mouse, game, window),
             held: self.held,

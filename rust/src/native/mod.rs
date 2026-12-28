@@ -1,4 +1,5 @@
 mod audio;
+mod display_scale;
 mod game;
 mod ime;
 mod input;
@@ -210,6 +211,7 @@ pub fn run() -> Result<(), String> {
     // The plugin of an account may only be missing now.
     ir_connection_manager::keep_unknown_accounts();
     ime::show_candidates();
+    display_scale::use_pixels();
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let audio = sdl.audio()?;

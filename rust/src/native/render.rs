@@ -63,6 +63,24 @@ impl<'a> Renderer<'a> {
         self.transform = (x, y, w, h);
     }
 
+    /// How many pixels of the screen one unit of the logical size takes
+    pub fn density(&self) -> f32 {
+        let (density, _) = self.canvas.scale();
+        if density > 0.0 { density } else { 1.0 }
+    }
+
+    /// Lets `draw` use the pixels of the screen as its unit, with the origin at `(x, y)`.
+    pub fn in_pixels(&mut self, (x, y): (f32, f32), draw: impl FnOnce(&mut Self)) {
+        let density = self.density();
+        let snap = |value: f32| (value * density).round() / density;
+        let height = self.size.1 as f32;
+        let origin = (snap(x), height - snap(height - y));
+        let pixel = 1.0 / density;
+        let outer = std::mem::replace(&mut self.transform, (origin.0, origin.1, pixel, pixel));
+        draw(self);
+        self.transform = outer;
+    }
+
     pub fn present(&mut self) {
         self.canvas.present();
         // Video frames have a fresh texture ID for every decoded frame. Keep

@@ -226,6 +226,17 @@ struct Cursor {
     label: f32,
 }
 
+struct ScreenFont {
+    font: SystemFont,
+    density: f32,
+}
+
+impl ScreenFont {
+    fn width(&self, text: &str) -> f32 {
+        self.font.layout(text).width / self.density
+    }
+}
+
 /// A closed dialog restores this.
 pub struct Outer(Cursor);
 
@@ -404,12 +415,16 @@ impl<'a, 'b> Ui<'a, 'b> {
         }
     }
 
-    fn font(&self, size: i32) -> Option<SystemFont> {
-        self.fonts.system(self.font_path, size)
+    /// The font in the pixels of the screen, so that an enlarged window has sharp text
+    fn font(&self, size: i32) -> Option<ScreenFont> {
+        let density = self.renderer.density();
+        let pixels = (size as f32 * density).round().max(1.0) as i32;
+        let font = self.fonts.system(self.font_path, pixels)?;
+        Some(ScreenFont { font, density })
     }
 
     fn text_width(&self, text: &str, size: i32) -> f32 {
-        self.font(size).map_or(0.0, |font| font.layout(text).width)
+        self.font(size).map_or(0.0, |font| font.width(text))
     }
 
     pub fn text(&mut self, x: f32, y: f32, text: &str, size: i32, value: u32) {
@@ -419,7 +434,9 @@ impl<'a, 'b> Ui<'a, 'b> {
         }
         let top = self.renderer.size.1 as f32 - y;
         if let Some(font) = self.font(size) {
-            font.draw(self.renderer, text, (x, top), color(value));
+            let color = color(value);
+            let draw = |canvas: &mut Renderer<'_>| font.font.draw(canvas, text, (0.0, 0.0), color);
+            self.renderer.in_pixels((x, top), draw);
         }
     }
 
@@ -432,13 +449,13 @@ impl<'a, 'b> Ui<'a, 'b> {
             return false;
         };
         let y = area.y + (area.h - size as f32) / 2.0;
-        if font.layout(text).width <= area.w {
+        if font.width(text) <= area.w {
             self.text(area.x, y, text, size, value);
             return false;
         }
         let ends: Vec<_> = text.char_indices().map(|(index, _)| index).collect();
         let shortened = |end: usize| format!("{}…", &text[..end]);
-        let fits = ends.partition_point(|&end| font.layout(&shortened(end)).width <= area.w);
+        let fits = ends.partition_point(|&end| font.width(&shortened(end)) <= area.w);
         let end = ends[fits.saturating_sub(1)];
         self.text(area.x, y, &shortened(end), size, value);
         true

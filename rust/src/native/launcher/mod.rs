@@ -37,6 +37,7 @@ use self::skin::SkinPage;
 pub use self::smoke::smoke;
 use self::table_editor::TableEditor;
 use self::ui::{Input, Key, NOTE, State, Ui, WARNING, area};
+use super::display_scale::{display_scale, fitting_scale, scaled};
 use super::monitors;
 use super::render::Renderer;
 
@@ -640,8 +641,14 @@ pub fn show(
     config: Config,
     player: PlayerConfig,
 ) -> Result<Option<(Config, PlayerConfig, Launch)>, String> {
+    // The title bar and the borders need some room, too.
+    let room = video.display_usable_bounds(0).map_or(SIZE, |bounds| {
+        (bounds.width(), bounds.height().saturating_sub(48))
+    });
+    let scale = fitting_scale(display_scale(video, 0), SIZE, room);
+    let (width, height) = scaled(SIZE, scale);
     let window = video
-        .window("rustoraja settings", SIZE.0, SIZE.1)
+        .window("rustoraja settings", width, height)
         .position_centered()
         .resizable()
         .allow_highdpi()
